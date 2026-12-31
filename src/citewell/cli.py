@@ -11,7 +11,14 @@ from citewell.answer import answer_question
 from citewell.catalog import build_catalog, document_payload, get_document, validate_corpus
 from citewell.citations import format_citations
 from citewell.embeddings import HASH_ENCODER_NAME, get_embedder, resolve_embedder
-from citewell.evaluate import evaluate_abstain, format_eval_table, load_questions, run_eval
+from citewell.evaluate import (
+    AbstainRow,
+    MetricRow,
+    build_eval_report,
+    format_eval_table,
+    load_questions,
+    write_eval_report,
+)
 from citewell.index import load_index
 from citewell.models import Hit
 from citewell.paths import default_corpus_dir, default_eval_path, default_index_dir
@@ -132,19 +139,40 @@ def cmd_ask(args: argparse.Namespace) -> int:
     return 0
 
 
+def _metric_rows(payload: object) -> list[MetricRow]:
+    rows = []
+    if not isinstance(payload, list):
+        return rows
+    for item in payload:
+        if isinstance(item, dict):
+            rows.append(MetricRow(**item))
+    return rows
+
+
 def cmd_eval(args: argparse.Namespace) -> int:
     embedder = _resolve(args.embedder)
     index = load_index(args.index)
     questions = load_questions(args.questions)
-    rows = run_eval(
+    report = build_eval_report(
         index,
         embedder,
         questions,
         k=args.k,
         rerank=args.rerank,
     )
-    abstain = evaluate_abstain(index, embedder, questions, k=args.k, rerank=args.rerank)
-    print(format_eval_table(rows, abstain))
+    abstain_payload = report["abstain"]
+    abstain = AbstainRow(**abstain_payload) if isinstance(abstain_payload, dict) else None
+    print(
+        format_eval_table(
+            _metric_rows(report["metrics"]),
+            abstain,
+            splits=_metric_rows(report["splits"]),
+            faithfulness=float(report["faithfulness"]),
+        )
+    )
+    if args.json:
+        write_eval_report(report, args.json)
+        print(f"wrote {args.json}")
     return 0
 
 
@@ -253,6 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--questions", type=Path, default=default_eval_path())
     ev.add_argument("--k", type=int, default=5)
     ev.add_argument("--rerank", action="store_true")
+    ev.add_argument("--json", type=Path, help="Write per-question traces and split metrics")
     ev.set_defaults(func=cmd_eval)
 
     serve = sub.add_parser("serve", help="Run the FastAPI server")
