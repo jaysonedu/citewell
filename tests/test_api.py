@@ -1,6 +1,11 @@
+import json
+
 from fastapi.testclient import TestClient
 
-from citewell.api import app
+from citewell.api import app, get_runtime, reset_runtime
+from citewell.embeddings import HASH_ENCODER_NAME, HashingEmbedder
+from citewell.paths import default_corpus_dir
+from citewell.retrieve import ingest_and_index
 
 client = TestClient(app)
 
@@ -108,7 +113,9 @@ def test_search_dense_mode() -> None:
 def test_health_reports_rerank_flag() -> None:
     response = client.get("/health")
     assert response.status_code == 200
-    assert "rerank_available" in response.json()
+    payload = response.json()
+    assert "rerank_available" in payload
+    assert payload["encoder"] == payload["index_encoder"]
 
 
 def test_ask_abstains_on_off_topic_question() -> None:
@@ -133,3 +140,36 @@ def test_reading_room_serves_html() -> None:
     assert "Question" in response.text
     assert 'id="mode"' in response.text
     assert 'id="k"' in response.text
+    assert 'id="example-chips"' in response.text
+    assert 'id="holdings-filter"' in response.text
+    assert 'id="runtime-meta"' in response.text
+
+
+def test_runtime_rebuilds_when_index_encoder_mismatches(tmp_path, monkeypatch) -> None:
+    ingest_and_index(
+        default_corpus_dir(),
+        tmp_path,
+        embedder=HashingEmbedder(),
+    )
+    meta_path = tmp_path / "index.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["encoder_name"] = "sentence-transformers/all-MiniLM-L6-v2"
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+
+    monkeypatch.setenv("CITEWELL_EMBEDDER", "hash")
+    monkeypatch.setattr("citewell.api.default_index_dir", lambda: tmp_path)
+    reset_runtime()
+    try:
+        index, embedder = get_runtime()
+        assert embedder.name == HASH_ENCODER_NAME
+        assert index.encoder_name == HASH_ENCODER_NAME
+        rebuilt = json.loads(meta_path.read_text(encoding="utf-8"))
+        assert rebuilt["encoder_name"] == HASH_ENCODER_NAME
+        response = client.post(
+            "/ask",
+            json={"question": "Why does chunking use overlap?", "k": 3, "mode": "hybrid"},
+        )
+        assert response.status_code == 200
+        assert response.json()["encoder"] == HASH_ENCODER_NAME
+    finally:
+        reset_runtime()

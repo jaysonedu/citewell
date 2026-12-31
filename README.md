@@ -59,7 +59,7 @@ python -m citewell eval --embedder hash
 python -m citewell serve
 ```
 
-`--embedder auto` (the default) uses MiniLM when `sentence-transformers` is installed and otherwise falls back to hashing.
+`--embedder auto` (the default) uses MiniLM when `sentence-transformers` is installed and otherwise falls back to hashing. `serve` follows the encoder stored in the persisted index unless `CITEWELL_EMBEDDER` is set. If the query encoder and index encoder disagree, the reading room rebuilds the index before answering.
 
 ### Docker Compose
 
@@ -103,13 +103,13 @@ python -m citewell ingest --embedder minilm
 python -m citewell eval --embedder minilm
 ```
 
-These numbers come from the in-domain handbook questions. They are a smoke test of the loop, not a claim about open-domain RAG.
+These numbers come from a real run of the expanded eval split. They are a smoke test of the loop, not a claim about open-domain RAG.
 
 ## API
 
 | method | path | purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Index status and encoder name |
+| `GET` | `/health` | Index status, query encoder, and persisted index encoder |
 | `GET` | `/docs-index` | Handbook titles and document ids |
 | `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid" }` → answer, citations, retrieval debug, or an abstain payload |
 | `GET` | `/search` | `q`, `k`, `mode` → retrieval hits with BM25, dense, and RRF scores |
@@ -117,13 +117,28 @@ These numbers come from the in-domain handbook questions. They are a smoke test 
 
 ## Reading room
 
-The UI is a paper-and-ink reading room: a question desk, an answer panel, and citation cards with the document title and quoted snippet. Empty and error states stay on the page instead of disappearing into a blank layout.
+The UI is a paper-and-ink reading room: a question desk, quoted answer passages, and citation cards with document title, snippet, and retrieval scores. Empty, abstain, and error states stay on the page instead of disappearing into a blank layout.
 
-After `python -m citewell serve`, the holdings list is loaded from `/docs-index`. A lookup posts to `/ask` and renders the returned cards.
+Controls:
+
+- `k` slider from 1 to 12
+- retrieval mode: BM25, dense, or hybrid
+- optional rerank checkbox when the ML extra is installed
+- example-question chips
+- Enter to look up, Shift+Enter for a new line
+- holdings filter over titles and document ids
+
+If content-term coverage of the retrieved passages is below `0.34`, the reading room abstains and does not present citation cards as support. Retrieval hits remain available in the API payload for inspection.
+
+After `python -m citewell serve`, the holdings list is loaded from `/docs-index`. A lookup posts to `/ask` and renders quoted passages from the returned citations.
 
 ![citewell reading room before a lookup](docs/images/reading-room.png)
 
 ![citewell reading room with a cited answer](docs/images/reading-room-answer.png)
+
+![citewell reading room abstaining on an off-topic question](docs/images/reading-room-abstain.png)
+
+![citewell reading room on a narrow mobile viewport](docs/images/reading-room-mobile.png)
 
 ## Design notes
 

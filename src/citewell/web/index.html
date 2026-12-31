@@ -13,8 +13,10 @@
       <h1>citewell</h1>
       <p class="deck">
         Ask the notes on retrieval, ranking, and evaluation. Every answer quotes
-        the passages it used.
+        the passages it used. If the handbook cannot support a question, the
+        reading room abstains.
       </p>
+      <p id="runtime-meta" class="runtime-meta">Checking the index…</p>
     </header>
 
     <main class="room">
@@ -30,6 +32,24 @@
             placeholder="Why does chunking use overlap?"
             required
           ></textarea>
+          <div class="chips" id="example-chips" aria-label="Example questions">
+            <button type="button" class="chip" data-question="Why does chunking use overlap?">
+              Chunk overlap
+            </button>
+            <button type="button" class="chip" data-question="What do the BM25 parameters k1 and b control?">
+              BM25 parameters
+            </button>
+            <button
+              type="button"
+              class="chip"
+              data-question="If a definition is cut in half by a window edge, how does repeating the tail of the previous window help?"
+            >
+              Window edges
+            </button>
+            <button type="button" class="chip" data-question="What is the capital of France?">
+              Off-topic abstain
+            </button>
+          </div>
           <div class="controls">
             <label class="control">
               <span>Mode</span>
@@ -50,7 +70,7 @@
           </div>
           <div class="actions">
             <button type="submit" id="ask-button">Look up</button>
-            <p class="hint">Choose BM25, dense, or hybrid · extractive citations</p>
+            <p class="hint">Enter looks up · Shift+Enter adds a line · BM25, dense, or hybrid</p>
           </div>
         </form>
 
@@ -73,7 +93,15 @@
         </div>
         <section class="holdings">
           <h3>Holdings</h3>
+          <label class="sr-only" for="holdings-filter">Filter holdings</label>
+          <input
+            id="holdings-filter"
+            type="search"
+            placeholder="Filter holdings"
+            autocomplete="off"
+          />
           <ol id="holdings"></ol>
+          <p id="holdings-empty" class="empty-copy" hidden>No holdings match that filter.</p>
         </section>
       </aside>
     </main>
