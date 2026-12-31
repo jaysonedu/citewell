@@ -190,6 +190,29 @@ textarea:focus,
   margin: 12px 0 0;
 }
 
+.settings-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  margin-top: 16px;
+}
+
+.settings-form h2 {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.settings-form input[type="number"] {
+  width: 5rem;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+
 .card-scores {
   margin: 10px 0 0;
   color: var(--ink-soft);
