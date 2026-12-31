@@ -8,6 +8,8 @@ Each markdown note carries YAML front matter with a stable `id` and a human `tit
 
 Every chunk stores `doc_id`, `title`, ordinal, and character `start`/`end` offsets in the original body. Chunk ids are `doc_id::ordinal`. When a window would end mid-sentence, the chunker may extend a short distance to the next sentence boundary so citations can quote a complete sentence. Ingest writes `chunks.jsonl` and a manifest so later stages never re-parse the corpus unless the operator rebuilds.
 
+The manifest records a SHA-256 digest for each note and a fingerprint of the whole corpus. `citewell catalog`, `citewell show`, and `citewell validate` inspect that table. `GET /catalog` and `GET /documents/{doc_id}` expose the same records to the reading room. If the live corpus fingerprint disagrees with the manifest, the index is stale and `serve` rebuilds it with the active query encoder.
+
 ## Sparse and dense indexes
 
 BM25 uses `k1 = 1.5` and `b = 0.75`. Tokenization lowercases, keeps alphanumeric tokens of length at least two, and does not stem. Dense vectors are L2-normalized and scored with a NumPy dot product. The default encoder is `sentence-transformers/all-MiniLM-L6-v2`. Tests and offline CI use a signed hashing embedder with the same interface. The index records the encoder name so a MiniLM matrix cannot be queried with hashing vectors.
