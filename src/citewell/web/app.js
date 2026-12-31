@@ -23,6 +23,9 @@ const historyEmptyEl = document.getElementById("history-empty");
 const saveQueryEl = document.getElementById("save-query");
 const savedQueriesEl = document.getElementById("saved-queries");
 const savedEmptyEl = document.getElementById("saved-empty");
+const exportActionsEl = document.getElementById("export-actions");
+const exportMarkdownEl = document.getElementById("export-markdown");
+const exportJsonEl = document.getElementById("export-json");
 
 const HISTORY_KEY = "citewell.history";
 const LOOKUP_HINT = "Enter looks up · Shift+Enter adds a line · BM25, dense, or hybrid";
@@ -471,6 +474,9 @@ async function submitQuestion() {
     });
     renderAnswer(payload);
     renderCitations(payload.citations || [], Boolean(payload.abstained));
+    if (exportActionsEl) {
+      exportActionsEl.hidden = false;
+    }
     rememberLookup(query);
     loadHealth();
     if (!payload.abstained && payload.citations && payload.citations[0]) {
@@ -488,6 +494,9 @@ async function submitQuestion() {
     renderEmptyInspector();
     renderEmptyReader();
     retrievalMetaEl.hidden = true;
+    if (exportActionsEl) {
+      exportActionsEl.hidden = true;
+    }
   } finally {
     button.disabled = false;
   }
@@ -558,6 +567,40 @@ kEl.addEventListener("input", () => {
 
 saveQueryEl.addEventListener("click", () => {
   saveCurrentQuery();
+});
+
+async function downloadExport(format) {
+  const query = currentQuery();
+  if (!query.question) {
+    setStatus("Look up a question before exporting citations.", true);
+    return;
+  }
+  const response = await fetch("/export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...query, format }),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    const detail = payload.detail || "Could not export citations.";
+    setStatus(typeof detail === "string" ? detail : "Could not export citations.", true);
+    return;
+  }
+  const blob = new Blob([payload.content], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = payload.filename || "citewell-citations.txt";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+exportMarkdownEl.addEventListener("click", () => {
+  downloadExport("markdown");
+});
+
+exportJsonEl.addEventListener("click", () => {
+  downloadExport("json");
 });
 
 holdingsFilterEl.addEventListener("input", renderHoldings);
