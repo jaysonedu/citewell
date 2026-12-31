@@ -126,6 +126,7 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 | `GET` | `/docs-index` | Handbook titles and document ids |
 | `GET` | `/catalog` | Document hashes, chunk counts, excerpts, and whether the index is stale |
 | `GET` | `/documents/{doc_id}` | Full source note for reading-room preview |
+| `POST` | `/documents` | Upload a markdown note with front matter, then rebuild the index |
 | `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid", "max_per_doc": 2 }` → answer, citations, grouped sources, retrieval debug, or an abstain payload |
 | `POST` | `/export` | Same lookup fields plus `format` (`markdown`, `json`, or `text`) → downloadable citation export |
 | `GET` | `/search` | `q`, `k`, `mode`, `max_per_doc` → retrieval hits with BM25, dense, and RRF scores |
@@ -152,6 +153,7 @@ Controls:
 - recent lookups stored for the current browser session
 - saved queries that persist on disk and can be replayed or removed
 - markdown and JSON export of the current answer and its citations
+- note upload that writes a markdown file and reindexes the corpus
 
 If content-term coverage of the retrieved passages is below `0.34`, the reading room abstains and does not present citation cards as support. Retrieval hits remain available in the API payload for inspection.
 
@@ -193,7 +195,7 @@ citewell/
   docker-compose.yml
 ```
 
-Corpus commands: `catalog` lists notes with hashes and chunk counts, `show DOC_ID` prints one note, and `validate` checks front matter, ids, and bodies. `status` reports whether the index is stale and whether the query encoder matches the persisted index. `saved list`, `saved add`, and `saved remove` keep named queries in `.citewell/saved-queries.json`. `export` writes the answer and citations as markdown, JSON, or plain text.
+Corpus commands: `catalog` lists notes with hashes and chunk counts, `show DOC_ID` prints one note, and `validate` checks front matter, ids, and bodies. `status` reports whether the index is stale and whether the query encoder matches the persisted index. `saved list`, `saved add`, and `saved remove` keep named queries in `.citewell/saved-queries.json`. `export` writes the answer and citations as markdown, JSON, or plain text. `upload PATH` adds a note and rebuilds the index.
 
 ## License
 

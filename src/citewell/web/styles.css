@@ -422,6 +422,22 @@ button:disabled {
   justify-content: space-between;
 }
 
+.upload-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.upload-form input,
+.upload-form textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+
 .holdings input {
   width: 100%;
   margin: 0 0 12px;

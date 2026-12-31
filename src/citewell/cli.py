@@ -41,6 +41,7 @@ from citewell.paths import (
 )
 from citewell.retrieve import ingest_and_index
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
+from citewell.upload import upload_document
 
 
 def _add_shared(parser: argparse.ArgumentParser) -> None:
@@ -259,6 +260,24 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0 if aligned and not stale else 1
 
 
+def cmd_upload(args: argparse.Namespace) -> int:
+    text = args.path.read_text(encoding="utf-8")
+    embedder = _resolve(args.embedder)
+    result = upload_document(
+        args.corpus,
+        args.index,
+        filename=args.path.name,
+        text=text,
+        embedder=embedder,
+        replace=args.replace,
+    )
+    print(
+        f"uploaded {result['doc_id']} as {result['filename']} "
+        f"and reindexed {result['chunks']} chunks"
+    )
+    return 0
+
+
 def cmd_export(args: argparse.Namespace) -> int:
     embedder = _resolve(args.embedder)
     index = load_index(args.index)
@@ -341,6 +360,13 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--size", type=int, default=120)
     ingest.add_argument("--overlap", type=int, default=30)
     ingest.set_defaults(func=cmd_ingest)
+
+    upload = sub.add_parser("upload", help="Add a markdown note and rebuild the index")
+    _add_shared(upload)
+    upload.add_argument("path", type=Path)
+    upload.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    upload.add_argument("--replace", action="store_true")
+    upload.set_defaults(func=cmd_upload)
 
     catalog = sub.add_parser("catalog", help="List corpus documents, hashes, and chunk counts")
     catalog.add_argument("--corpus", type=Path, default=default_corpus_dir())

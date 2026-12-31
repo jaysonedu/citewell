@@ -26,6 +26,9 @@ const savedEmptyEl = document.getElementById("saved-empty");
 const exportActionsEl = document.getElementById("export-actions");
 const exportMarkdownEl = document.getElementById("export-markdown");
 const exportJsonEl = document.getElementById("export-json");
+const uploadFormEl = document.getElementById("upload-form");
+const uploadFilenameEl = document.getElementById("upload-filename");
+const uploadTextEl = document.getElementById("upload-text");
 
 const HISTORY_KEY = "citewell.history";
 const LOOKUP_HINT = "Enter looks up · Shift+Enter adds a line · BM25, dense, or hybrid";
@@ -601,6 +604,28 @@ exportMarkdownEl.addEventListener("click", () => {
 
 exportJsonEl.addEventListener("click", () => {
   downloadExport("json");
+});
+
+uploadFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const response = await fetch("/documents", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      filename: uploadFilenameEl.value.trim(),
+      text: uploadTextEl.value,
+    }),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    const detail = payload.detail || "Could not upload that note.";
+    setStatus(typeof detail === "string" ? detail : "Could not upload that note.", true);
+    return;
+  }
+  setStatus(`Uploaded ${payload.title} and rebuilt the index.`);
+  uploadFormEl.reset();
+  await loadHoldings();
+  loadHealth();
 });
 
 holdingsFilterEl.addEventListener("input", renderHoldings);

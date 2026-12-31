@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 
@@ -15,6 +16,9 @@ def repo_root() -> Path:
 
 
 def default_corpus_dir() -> Path:
+    override = os.environ.get("CITEWELL_CORPUS", "").strip()
+    if override:
+        return Path(override)
     return repo_root() / "data" / "corpus"
 
 
@@ -23,6 +27,9 @@ def default_eval_path() -> Path:
 
 
 def default_index_dir() -> Path:
+    override = os.environ.get("CITEWELL_INDEX", "").strip()
+    if override:
+        return Path(override)
     return repo_root() / ".citewell" / "index"
 
 

@@ -121,6 +121,19 @@
           />
           <ol id="holdings"></ol>
           <p id="holdings-empty" class="empty-copy" hidden>No holdings match that filter.</p>
+          <form id="upload-form" class="upload-form">
+            <label for="upload-filename">Add a note</label>
+            <input id="upload-filename" name="filename" placeholder="13-desk-notes.md" required />
+            <label class="sr-only" for="upload-text">Note markdown</label>
+            <textarea
+              id="upload-text"
+              name="text"
+              rows="5"
+              placeholder="---&#10;id: desk-notes&#10;title: Desk notes&#10;---&#10;&#10;A short note."
+              required
+            ></textarea>
+            <button type="submit">Upload and reindex</button>
+          </form>
         </section>
         <section class="history">
           <h3>Recent lookups</h3>
