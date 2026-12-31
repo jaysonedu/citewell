@@ -59,7 +59,7 @@ python -m citewell eval --embedder hash
 python -m citewell serve
 ```
 
-`--embedder auto` (the default) uses MiniLM when `sentence-transformers` is installed and otherwise falls back to hashing.
+`--embedder auto` (the default) uses MiniLM when `sentence-transformers` is installed and otherwise falls back to hashing. `serve` follows the encoder stored in the persisted index unless `CITEWELL_EMBEDDER` is set. If the query encoder and index encoder disagree, the reading room rebuilds the index before answering.
 
 ### Docker Compose
 
@@ -109,7 +109,7 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 
 | method | path | purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Index status and encoder name |
+| `GET` | `/health` | Index status, query encoder, and persisted index encoder |
 | `GET` | `/docs-index` | Handbook titles and document ids |
 | `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid" }` → answer, citations, retrieval debug, or an abstain payload |
 | `GET` | `/search` | `q`, `k`, `mode` → retrieval hits with BM25, dense, and RRF scores |

@@ -14,6 +14,7 @@ const kValueEl = document.getElementById("k-value");
 const rerankEl = document.getElementById("rerank");
 const rerankControl = document.getElementById("rerank-control");
 const retrievalMetaEl = document.getElementById("retrieval-meta");
+const runtimeMetaEl = document.getElementById("runtime-meta");
 
 let holdings = [];
 
@@ -196,8 +197,15 @@ async function loadHealth() {
     if (payload.rerank_available) {
       rerankControl.hidden = false;
     }
+    if (payload.status === "ok") {
+      runtimeMetaEl.textContent =
+        `${payload.chunks} chunks · encoder ${payload.encoder}`;
+    } else {
+      runtimeMetaEl.textContent = payload.detail || "Index is not ready.";
+    }
   } catch (_error) {
     rerankControl.hidden = true;
+    runtimeMetaEl.textContent = "Could not reach the reading-room API.";
   }
 }
 

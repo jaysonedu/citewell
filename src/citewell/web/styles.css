@@ -178,11 +178,16 @@ textarea:focus,
   padding-bottom: 6px;
 }
 
-.retrieval-meta {
+.retrieval-meta,
+.runtime-meta {
   margin: 0 0 16px;
   color: var(--ink-soft);
   font-family: "Segoe UI", "Gill Sans", sans-serif;
   font-size: 0.85rem;
+}
+
+.runtime-meta {
+  margin: 12px 0 0;
 }
 
 .card-scores {
