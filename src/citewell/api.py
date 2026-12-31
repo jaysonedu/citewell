@@ -12,7 +12,14 @@ from pydantic import BaseModel, Field
 
 from citewell.answer import answer_question
 from citewell.corpus import load_corpus
-from citewell.embeddings import HASH_ENCODER_NAME, get_embedder, resolve_embedder
+from citewell.embeddings import (
+    HASH_ENCODER_NAME,
+    MINILM_ENCODER_NAME,
+    HashingEmbedder,
+    MiniLMEmbedder,
+    get_embedder,
+    resolve_embedder,
+)
 from citewell.index import HybridIndex, load_index
 from citewell.paths import default_corpus_dir, default_index_dir
 from citewell.rerank import rerank_available
@@ -37,29 +44,58 @@ class AskRequest(BaseModel):
     rerank: bool = False
 
 
+def reset_runtime() -> None:
+    global _index, _embedder
+    _index = None
+    _embedder = None
+
+
+def _select_embedder(index_encoder: str | None):
+    requested = os.environ.get("CITEWELL_EMBEDDER", "auto").strip().lower()
+    if requested in {"hash", "hashing"}:
+        return get_embedder("hash")
+    if requested in {"minilm", "dense"}:
+        return get_embedder("minilm")
+    if index_encoder == HASH_ENCODER_NAME:
+        return HashingEmbedder()
+    if index_encoder == MINILM_ENCODER_NAME:
+        try:
+            return MiniLMEmbedder()
+        except Exception:
+            return HashingEmbedder()
+    return resolve_embedder(prefer_minilm=True)
+
+
 def get_runtime() -> tuple[HybridIndex, object]:
     global _index, _embedder
-    if _embedder is None:
-        requested = os.environ.get("CITEWELL_EMBEDDER", "auto").strip().lower()
-        if requested in {"hash", "hashing"}:
-            _embedder = get_embedder("hash")
-        elif requested in {"minilm", "dense"}:
-            _embedder = get_embedder("minilm")
-        else:
-            _embedder = resolve_embedder(prefer_minilm=True)
-    if _index is None:
-        index_dir = default_index_dir()
-        try:
-            loaded = load_index(index_dir)
-            if loaded.encoder_name != _embedder.name:
-                raise FileNotFoundError("encoder mismatch")
-            _index = loaded
-        except (FileNotFoundError, ValueError):
-            _index = ingest_and_index(
-                default_corpus_dir(),
-                index_dir,
-                embedder=_embedder,
-            )
+    if (
+        _index is not None
+        and _embedder is not None
+        and _index.encoder_name == getattr(_embedder, "name", None)
+    ):
+        return _index, _embedder
+
+    reset_runtime()
+    index_dir = default_index_dir()
+    loaded: HybridIndex | None = None
+    try:
+        loaded = load_index(index_dir)
+    except (FileNotFoundError, ValueError):
+        loaded = None
+
+    _embedder = _select_embedder(loaded.encoder_name if loaded is not None else None)
+    if loaded is not None and loaded.encoder_name == _embedder.name:
+        _index = loaded
+    else:
+        _index = ingest_and_index(
+            default_corpus_dir(),
+            index_dir,
+            embedder=_embedder,
+        )
+    if _index.encoder_name != getattr(_embedder, "name", None):
+        raise RuntimeError(
+            f"Index encoder is {_index.encoder_name}, but query encoder is {_embedder.name}"
+        )
     return _index, _embedder
 
 
@@ -71,6 +107,7 @@ def health() -> dict[str, object]:
             "status": "ok",
             "index_loaded": True,
             "encoder": embedder.name,
+            "index_encoder": index.encoder_name,
             "chunks": len(index.chunks),
             "rerank_available": rerank_available(),
         }
