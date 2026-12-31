@@ -1,0 +1,10 @@
+.git
+.github
+.venv
+.citewell
+__pycache__
+.pytest_cache
+.ruff_cache
+*.pyc
+ui/node_modules
+docs/images/*.png
