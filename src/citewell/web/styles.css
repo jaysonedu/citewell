@@ -338,6 +338,73 @@ button:disabled {
   line-height: 1.5;
 }
 
+.inspector,
+.reader,
+.history {
+  margin-top: 28px;
+}
+
+.inspector-body,
+.reader-body {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+
+.inspector-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "Segoe UI", "Gill Sans", sans-serif;
+  font-size: 0.78rem;
+}
+
+.inspector-body th,
+.inspector-body td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.inspector-body th {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.reader-text {
+  margin: 12px 0 0;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.source-list,
+.history ol {
+  margin: 0 0 16px;
+  padding-left: 1.2rem;
+  color: var(--ink-soft);
+}
+
+.text-link {
+  border: 0;
+  background: transparent;
+  color: var(--oxblood);
+  padding: 0;
+  letter-spacing: 0;
+  text-transform: none;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.text-link:hover,
+.text-link:focus {
+  text-decoration: underline;
+}
+
 .holdings {
   margin-top: 28px;
 }
@@ -398,5 +465,9 @@ button:disabled {
   .control {
     min-width: min(100%, 140px);
     flex: 1 1 140px;
+  }
+
+  .inspector-body {
+    overflow-x: auto;
   }
 }

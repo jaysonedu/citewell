@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from citewell.diversity import DEFAULT_MAX_PER_DOC, diversify_hits
-from citewell.embeddings import Embedder, get_embedder
+from citewell.embeddings import Embedder, encoders_aligned, get_embedder
 from citewell.fusion import reciprocal_rank_fusion
 from citewell.index import HybridIndex, build_index, load_index, save_index
 from citewell.ingest import ingest_corpus
@@ -65,7 +65,7 @@ def dense_ranking(
     query: str,
     embedder: Embedder,
 ) -> list[tuple[str, float]]:
-    if embedder.name != index.encoder_name:
+    if not encoders_aligned(embedder.name, index.encoder_name):
         raise ValueError(
             f"Index encoder is {index.encoder_name}, but query encoder is {embedder.name}"
         )

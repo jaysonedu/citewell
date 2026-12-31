@@ -15,8 +15,66 @@ const rerankEl = document.getElementById("rerank");
 const rerankControl = document.getElementById("rerank-control");
 const retrievalMetaEl = document.getElementById("retrieval-meta");
 const runtimeMetaEl = document.getElementById("runtime-meta");
+const lookupHintEl = document.getElementById("lookup-hint");
+const inspectorEl = document.getElementById("inspector");
+const readerEl = document.getElementById("reader");
+const historyEl = document.getElementById("history");
+const historyEmptyEl = document.getElementById("history-empty");
 
+const HISTORY_KEY = "citewell.history";
+const LOOKUP_HINT = "Enter looks up · Shift+Enter adds a line · BM25, dense, or hybrid";
 let holdings = [];
+let history = loadHistory();
+let runtimeAlignment = { encoder: "", index_encoder: "", aligned: true };
+
+function canonicalEncoder(name) {
+  const raw = String(name || "").trim();
+  const key = raw.toLowerCase();
+  if (!key) {
+    return "";
+  }
+  if (key === "hash" || key === "hashing" || key === "hashing-v1") {
+    return "hashing-v1";
+  }
+  if (
+    key === "minilm" ||
+    key === "dense" ||
+    key === "all-minilm-l6-v2" ||
+    key === "sentence-transformers/all-minilm-l6-v2"
+  ) {
+    return "sentence-transformers/all-MiniLM-L6-v2";
+  }
+  return raw;
+}
+
+function encodersAligned(live, persisted) {
+  const left = canonicalEncoder(live);
+  const right = canonicalEncoder(persisted);
+  return Boolean(left && right && left === right);
+}
+
+function renderLookupHint(runtime) {
+  if (!lookupHintEl) {
+    return;
+  }
+  const live = runtime && (runtime.encoder || "");
+  const persisted = runtime && (runtime.index_encoder || "");
+  const namesMatch = encodersAligned(live, persisted);
+  const showMismatch = Boolean(live && persisted) && !namesMatch;
+  lookupHintEl.textContent = showMismatch ? `${LOOKUP_HINT} · encoder mismatch` : LOOKUP_HINT;
+}
+
+function rememberRuntime(runtime) {
+  if (!runtime) {
+    return;
+  }
+  runtimeAlignment = {
+    encoder: runtime.encoder || runtimeAlignment.encoder,
+    index_encoder: runtime.index_encoder || runtimeAlignment.index_encoder,
+    aligned: runtime.aligned,
+  };
+  renderLookupHint(runtimeAlignment);
+}
 
 function setStatus(message, isError = false) {
   if (!message) {
@@ -46,6 +104,16 @@ function renderEmptyCitations() {
   citationsEl.innerHTML = `<p class="empty-copy">No cards yet. Sources are listed only after a lookup.</p>`;
 }
 
+function renderEmptyInspector() {
+  inspectorEl.classList.add("empty");
+  inspectorEl.innerHTML = `<p class="empty-copy">Hits and scores appear here after a lookup.</p>`;
+}
+
+function renderEmptyReader() {
+  readerEl.classList.add("empty");
+  readerEl.innerHTML = `<p class="empty-copy">Choose a holding or a citation to open the source note.</p>`;
+}
+
 function formatScore(value) {
   return typeof value === "number" ? value.toFixed(4) : "n/a";
 }
@@ -62,17 +130,35 @@ function scoreLine(item) {
   );
 }
 
+function uniqueCitations(citations) {
+  const seen = new Set();
+  const unique = [];
+  for (const citation of citations) {
+    const key = String(citation.snippet || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    if (!key || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    unique.push(citation);
+  }
+  return unique;
+}
+
 function renderRetrievalMeta(payload) {
   const retrieval = payload.retrieval || payload;
   const mode = retrieval.mode || "hybrid";
   const k = retrieval.k || kEl.value;
   const encoder = payload.encoder || retrieval.encoder || "";
+  const cap = retrieval.max_per_doc ? ` · max ${retrieval.max_per_doc}/note` : "";
   retrievalMetaEl.hidden = false;
-  retrievalMetaEl.textContent = `Retrieval · mode ${mode} · k ${k} · encoder ${encoder}`;
+  retrievalMetaEl.textContent = `Retrieval · mode ${mode} · k ${k} · encoder ${encoder}${cap}`;
 }
 
 function renderPassages(citations) {
-  return citations
+  return uniqueCitations(citations)
     .slice(0, 3)
     .map(
       (citation, index) => `
@@ -81,13 +167,34 @@ function renderPassages(citations) {
             <p>“${escapeHtml(citation.snippet)}”</p>
           </blockquote>
           <figcaption>
-            Passage ${index + 1} · ${escapeHtml(citation.title)}
+            Passage ${index + 1} ·
+            <button type="button" class="text-link" data-doc-id="${escapeHtml(citation.doc_id)}">
+              ${escapeHtml(citation.title)}
+            </button>
             <span>${escapeHtml(citation.doc_id)}</span>
           </figcaption>
         </figure>
       `
     )
     .join("");
+}
+
+function renderSources(sources) {
+  if (!sources || !sources.length) {
+    return "";
+  }
+  const items = sources
+    .map(
+      (source) => `
+        <li>
+          <button type="button" class="text-link" data-doc-id="${escapeHtml(source.doc_id)}">
+            ${escapeHtml(source.title)}
+          </button>
+        </li>
+      `
+    )
+    .join("");
+  return `<ul class="source-list">${items}</ul>`;
 }
 
 function renderAnswer(payload) {
@@ -103,19 +210,24 @@ function renderAnswer(payload) {
       <p class="hint">${escapeHtml(encoder)}${escapeHtml(coverage)}</p>
     `;
     renderRetrievalMeta(payload);
+    renderInspector(payload.hits || (payload.retrieval && payload.retrieval.hits) || []);
+    renderEmptyReader();
     return;
   }
   const citations = payload.citations || [];
   const passages = citations.length
     ? `<div class="passages">${renderPassages(citations)}</div>`
     : `<p class="empty-copy">${escapeHtml(payload.answer || "No quoted passages were returned.")}</p>`;
+  const grounded = payload.grounded === false ? " · quotes not grounded" : "";
   answerPanel.innerHTML = `
     <h2>Answer</h2>
-    <p class="lede">The handbook notes support this answer. Quoted passages:</p>
+    <p class="lede">${escapeHtml(payload.answer.split("\n")[0] || "Quoted passages:")}</p>
+    ${renderSources(payload.sources || [])}
     ${passages}
-    <p class="hint">${escapeHtml(encoder)}</p>
+    <p class="hint">${escapeHtml(encoder)}${escapeHtml(grounded)}</p>
   `;
   renderRetrievalMeta(payload);
+  renderInspector(payload.hits || (payload.retrieval && payload.retrieval.hits) || []);
 }
 
 function renderCitations(citations, abstained = false) {
@@ -135,13 +247,56 @@ function renderCitations(citations, abstained = false) {
       (citation, index) => `
         <article class="card">
           <p class="card-meta">Card ${index + 1} · ${escapeHtml(citation.doc_id)}</p>
-          <h3>${escapeHtml(citation.title)}</h3>
+          <h3>
+            <button type="button" class="text-link" data-doc-id="${escapeHtml(citation.doc_id)}">
+              ${escapeHtml(citation.title)}
+            </button>
+          </h3>
           <blockquote>“${escapeHtml(citation.snippet)}”</blockquote>
           <p class="card-scores">${escapeHtml(scoreLine(citation))}</p>
         </article>
       `
     )
     .join("");
+}
+
+function renderInspector(hits) {
+  if (!hits.length) {
+    renderEmptyInspector();
+    return;
+  }
+  inspectorEl.classList.remove("empty");
+  const rows = hits
+    .map(
+      (hit) => `
+        <tr>
+          <td>${escapeHtml(String(hit.rank || ""))}</td>
+          <td>
+            <button type="button" class="text-link" data-doc-id="${escapeHtml(hit.doc_id)}">
+              ${escapeHtml(hit.title || hit.doc_id)}
+            </button>
+          </td>
+          <td>${escapeHtml(hit.chunk_id || "")}</td>
+          <td>${escapeHtml(hit.source || "")}</td>
+          <td>${escapeHtml(scoreLine(hit))}</td>
+        </tr>
+      `
+    )
+    .join("");
+  inspectorEl.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Note</th>
+          <th>Chunk</th>
+          <th>Source</th>
+          <th>Scores</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
 }
 
 function escapeHtml(value) {
@@ -168,16 +323,81 @@ function renderHoldings() {
     return !needle || haystack.includes(needle);
   });
   holdingsEl.innerHTML = visible
-    .map((doc) => `<li>${escapeHtml(doc.title)}</li>`)
+    .map(
+      (doc) => `
+        <li>
+          <button type="button" class="text-link" data-doc-id="${escapeHtml(doc.doc_id)}">
+            ${escapeHtml(doc.title)}
+          </button>
+        </li>
+      `
+    )
     .join("");
   holdingsEmptyEl.hidden = visible.length > 0;
 }
 
+function loadHistory() {
+  try {
+    const raw = sessionStorage.getItem(HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_error) {
+    return [];
+  }
+}
+
+function saveHistory() {
+  sessionStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 8)));
+}
+
+function renderHistory() {
+  historyEmptyEl.hidden = history.length > 0;
+  historyEl.innerHTML = history
+    .map(
+      (item, index) => `
+        <li>
+          <button type="button" class="text-link history-item" data-history-index="${index}">
+            ${escapeHtml(item.question)}
+          </button>
+        </li>
+      `
+    )
+    .join("");
+}
+
+function rememberLookup(query) {
+  history = [{ ...query }, ...history.filter((item) => item.question !== query.question)].slice(0, 8);
+  saveHistory();
+  renderHistory();
+}
+
+async function openDocument(docId) {
+  if (!docId) {
+    return;
+  }
+  readerEl.classList.remove("empty");
+  readerEl.innerHTML = `<p class="empty-copy">Opening ${escapeHtml(docId)}…</p>`;
+  try {
+    const response = await fetch(`/documents/${encodeURIComponent(docId)}`);
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.detail || "Could not open that note.");
+    }
+    readerEl.innerHTML = `
+      <p class="card-meta">${escapeHtml(payload.doc_id)} · ${escapeHtml(String(payload.words))} words</p>
+      <h3>${escapeHtml(payload.title)}</h3>
+      <p class="reader-text">${escapeHtml(payload.text)}</p>
+    `;
+  } catch (error) {
+    readerEl.innerHTML = `<p class="empty-copy">${escapeHtml(error.message)}</p>`;
+  }
+}
+
 async function loadHoldings() {
   try {
-    const response = await fetch("/docs-index");
+    const response = await fetch("/catalog");
     if (!response.ok) {
-      throw new Error("Could not load the handbook index.");
+      throw new Error("Could not load the handbook catalog.");
     }
     const payload = await response.json();
     holdings = payload.documents || [];
@@ -189,17 +409,24 @@ async function loadHoldings() {
 
 async function loadHealth() {
   try {
-    const response = await fetch("/health");
-    if (!response.ok) {
-      return;
-    }
-    const payload = await response.json();
+    const ready = await fetch("/ready");
+    const payload = await ready.json();
     if (payload.rerank_available) {
       rerankControl.hidden = false;
     }
-    if (payload.status === "ok") {
+    const health = await fetch("/health");
+    const healthPayload = health.ok ? await health.json() : {};
+    if (healthPayload.rerank_available) {
+      rerankControl.hidden = false;
+    }
+    rememberRuntime({
+      encoder: payload.encoder || healthPayload.encoder,
+      index_encoder: payload.index_encoder || healthPayload.index_encoder,
+      aligned: payload.aligned,
+    });
+    if (ready.ok && payload.status === "ready") {
       runtimeMetaEl.textContent =
-        `${payload.chunks} chunks · encoder ${payload.encoder}`;
+        `${payload.chunks} chunks · encoder ${payload.encoder} · ready`;
     } else {
       runtimeMetaEl.textContent = payload.detail || "Index is not ready.";
     }
@@ -215,6 +442,8 @@ async function submitQuestion() {
     setStatus("Write a question before looking it up.", true);
     renderEmptyAnswer();
     renderEmptyCitations();
+    renderEmptyInspector();
+    renderEmptyReader();
     return;
   }
 
@@ -232,8 +461,18 @@ async function submitQuestion() {
       throw new Error(typeof detail === "string" ? detail : "The lookup failed.");
     }
     setStatus("");
+    rememberRuntime({
+      encoder: payload.encoder,
+      index_encoder: payload.index_encoder || runtimeAlignment.index_encoder,
+      aligned: payload.aligned,
+    });
     renderAnswer(payload);
     renderCitations(payload.citations || [], Boolean(payload.abstained));
+    rememberLookup(query);
+    loadHealth();
+    if (!payload.abstained && payload.citations && payload.citations[0]) {
+      openDocument(payload.citations[0].doc_id);
+    }
   } catch (error) {
     setStatus(error.message, true);
     answerPanel.classList.add("empty");
@@ -243,6 +482,8 @@ async function submitQuestion() {
       <p class="empty-copy">The lookup did not complete. Check that the index is loaded, then try again.</p>
     `;
     renderEmptyCitations();
+    renderEmptyInspector();
+    renderEmptyReader();
     retrievalMetaEl.hidden = true;
   } finally {
     button.disabled = false;
@@ -265,6 +506,31 @@ chipsEl.addEventListener("click", (event) => {
   form.requestSubmit();
 });
 
+document.body.addEventListener("click", (event) => {
+  const link = event.target.closest("[data-doc-id]");
+  if (link) {
+    openDocument(link.dataset.docId);
+    return;
+  }
+  const historyItem = event.target.closest("[data-history-index]");
+  if (!historyItem) {
+    return;
+  }
+  const item = history[Number(historyItem.dataset.historyIndex)];
+  if (!item) {
+    return;
+  }
+  questionEl.value = item.question || "";
+  if (item.mode) {
+    modeEl.value = item.mode;
+  }
+  if (item.k) {
+    kEl.value = String(item.k);
+    kValueEl.textContent = String(item.k);
+  }
+  form.requestSubmit();
+});
+
 questionEl.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
@@ -279,5 +545,7 @@ form.addEventListener("submit", async (event) => {
 
 renderEmptyAnswer();
 renderEmptyCitations();
+renderEmptyInspector();
+renderHistory();
 loadHoldings();
 loadHealth();

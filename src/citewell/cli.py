@@ -16,7 +16,12 @@ from citewell.catalog import (
     validate_corpus,
 )
 from citewell.citations import format_citations
-from citewell.embeddings import HASH_ENCODER_NAME, get_embedder, resolve_embedder
+from citewell.embeddings import (
+    HASH_ENCODER_NAME,
+    encoders_aligned,
+    get_embedder,
+    resolve_embedder,
+)
 from citewell.evaluate import (
     AbstainRow,
     MetricRow,
@@ -239,7 +244,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         print(f"index: missing ({exc})")
         return 1
     embedder = _resolve(args.embedder)
-    aligned = index.encoder_name == embedder.name
+    aligned = encoders_aligned(embedder.name, index.encoder_name)
     print(f"chunks: {len(index.chunks)}")
     print(f"index_encoder: {index.encoder_name}")
     print(f"query_encoder: {embedder.name}")
