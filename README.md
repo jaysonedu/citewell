@@ -23,6 +23,8 @@ Keyword search misses paraphrases. Dense search misses rare terms. Ungrounded ge
 5. Optionally rerank the candidate pool with a cross-encoder when that model is available.
 6. Write an extractive answer that quotes supporting sentences and returns citation cards.
 
+Ingest also writes a corpus fingerprint and per-document SHA-256 hashes. `citewell catalog` and `GET /catalog` report those hashes and mark the index stale when a note changes. `serve` rebuilds a stale index with the same encoder that the query path will use.
+
 The default dense encoder is `sentence-transformers/all-MiniLM-L6-v2`. Unit tests and CI use a deterministic hashing embedder so they do not download models.
 
 ## Quick start
@@ -37,6 +39,8 @@ pip install -e ".[dev,serve]"
 pip install -e ".[ml]"   # optional MiniLM encoder
 
 python -m citewell ingest --embedder hash
+python -m citewell catalog
+python -m citewell validate
 python -m citewell ask --embedder hash "Why does chunking use overlap?"
 python -m citewell eval --embedder hash
 python -m citewell serve
@@ -54,6 +58,8 @@ pip install -e ".[dev,serve]"
 pip install -e ".[ml]"   # optional MiniLM encoder
 
 python -m citewell ingest --embedder hash
+python -m citewell catalog
+python -m citewell validate
 python -m citewell ask --embedder hash "Why does chunking use overlap?"
 python -m citewell eval --embedder hash
 python -m citewell serve
@@ -109,8 +115,10 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 
 | method | path | purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Index status, query encoder, and persisted index encoder |
+| `GET` | `/health` | Index status, query encoder, persisted index encoder, and corpus fingerprint |
 | `GET` | `/docs-index` | Handbook titles and document ids |
+| `GET` | `/catalog` | Document hashes, chunk counts, excerpts, and whether the index is stale |
+| `GET` | `/documents/{doc_id}` | Full source note for reading-room preview |
 | `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid" }` → answer, citations, retrieval debug, or an abstain payload |
 | `GET` | `/search` | `q`, `k`, `mode` → retrieval hits with BM25, dense, and RRF scores |
 | `GET` | `/` | Reading-room UI |
@@ -167,6 +175,8 @@ citewell/
   Dockerfile
   docker-compose.yml
 ```
+
+Corpus commands: `catalog` lists notes with hashes and chunk counts, `show DOC_ID` prints one note, and `validate` checks front matter, ids, and bodies.
 
 ## License
 
