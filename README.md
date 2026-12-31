@@ -19,7 +19,7 @@ Keyword search misses paraphrases. Dense search misses rare terms. Ungrounded ge
 1. Load original markdown notes from `data/corpus/`.
 2. Chunk each note with configurable size and overlap, storing document id, title, and character spans.
 3. Build a BM25 index and a NumPy matrix of dense vectors.
-4. Retrieve with both signals and fuse ranks with Reciprocal Rank Fusion.
+4. Retrieve with both signals and fuse ranks with Reciprocal Rank Fusion. Cap each note at two chunks and skip near-duplicate overlapping windows so one document cannot fill the top `k`.
 5. Optionally rerank the candidate pool with a cross-encoder when that model is available.
 6. Write an extractive answer that quotes supporting sentences and returns citation cards.
 
@@ -77,7 +77,7 @@ The Compose service uses the hashing embedder so the image stays CPU-small. The 
 
 ## Evaluation
 
-Eval set: 38 answerable questions with gold document ids, plus 6 unanswerable questions. The answerable split includes the original handbook questions and harder paraphrases that avoid copying note wording. `k = 5`. Rerank off.
+Eval set: 38 answerable questions with gold document ids, plus 6 unanswerable questions. The answerable split includes the original handbook questions and harder paraphrases that avoid copying note wording. `k = 5`. Rerank off. Diversity cap `max_per_doc = 2`.
 
 Answerable Recall@k and MRR are scored only on questions with gold documents. Abstain accuracy is reported separately: a correct answer on an answerable question, or a correct abstain on an unanswerable question. citewell abstains when content-term coverage of the retrieved passages is below `0.34`.
 
@@ -119,8 +119,8 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 | `GET` | `/docs-index` | Handbook titles and document ids |
 | `GET` | `/catalog` | Document hashes, chunk counts, excerpts, and whether the index is stale |
 | `GET` | `/documents/{doc_id}` | Full source note for reading-room preview |
-| `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid" }` → answer, citations, retrieval debug, or an abstain payload |
-| `GET` | `/search` | `q`, `k`, `mode` → retrieval hits with BM25, dense, and RRF scores |
+| `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid", "max_per_doc": 2 }` → answer, citations, retrieval debug, or an abstain payload |
+| `GET` | `/search` | `q`, `k`, `mode`, `max_per_doc` → retrieval hits with BM25, dense, and RRF scores |
 | `GET` | `/` | Reading-room UI |
 
 ## Reading room
@@ -131,6 +131,7 @@ Controls:
 
 - `k` slider from 1 to 12
 - retrieval mode: BM25, dense, or hybrid
+- document diversity cap of two chunks per note, unless `max_per_doc` is raised
 - optional rerank checkbox when the ML extra is installed
 - example-question chips
 - Enter to look up, Shift+Enter for a new line
