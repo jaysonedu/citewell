@@ -12,6 +12,8 @@ The manifest records a SHA-256 digest for each note and a fingerprint of the who
 
 Serving splits liveness from readiness. `/live` only proves the process is up. `/ready` loads the runtime, rebuilds on encoder mismatch or a stale corpus, and returns 503 unless the query encoder matches the persisted index. Every response carries `X-Request-Id`. `citewell status` prints the same alignment check for the CLI.
 
+The reading room loads holdings from `/catalog`, opens a source note from `/documents/{doc_id}`, and lists retrieval hits with BM25, dense, and fused scores. Citation cards and inspector rows jump to the same reader. Recent lookups stay in session storage so a reviewer can replay a question without retyping it.
+
 ## Sparse and dense indexes
 
 BM25 uses `k1 = 1.5` and `b = 0.75`. Tokenization lowercases, keeps alphanumeric tokens of length at least two, and does not stem. Dense vectors are L2-normalized and scored with a NumPy dot product. The default encoder is `sentence-transformers/all-MiniLM-L6-v2`. Tests and offline CI use a signed hashing embedder with the same interface. The index records the encoder name so a MiniLM matrix cannot be queried with hashing vectors.

@@ -132,7 +132,7 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 
 ## Reading room
 
-The UI is a paper-and-ink reading room: a question desk, quoted answer passages, and citation cards with document title, snippet, and retrieval scores. Empty, abstain, and error states stay on the page instead of disappearing into a blank layout.
+The UI is a paper-and-ink reading room: a question desk, quoted answer passages, citation cards, a retrieval inspector, and a source-note reader. Empty, abstain, and error states stay on the page instead of disappearing into a blank layout.
 
 Controls:
 
@@ -143,6 +143,9 @@ Controls:
 - example-question chips
 - Enter to look up, Shift+Enter for a new line
 - holdings filter over titles and document ids
+- clickable holdings and citations that open the source note
+- retrieval inspector with per-hit BM25, dense, and fused scores
+- recent lookups stored for the current browser session
 
 If content-term coverage of the retrieved passages is below `0.34`, the reading room abstains and does not present citation cards as support. Retrieval hits remain available in the API payload for inspection.
 
