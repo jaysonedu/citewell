@@ -29,6 +29,24 @@ def test_docs_index_lists_handbook_notes() -> None:
     assert 8 <= len(documents) <= 15
 
 
+def test_catalog_and_document_preview() -> None:
+    catalog = client.get("/catalog")
+    assert catalog.status_code == 200
+    payload = catalog.json()
+    assert payload["document_count"] >= 8
+    assert payload["stale"] is False
+    first = payload["documents"][0]
+    assert first["sha256"]
+    assert first["excerpt"]
+    preview = client.get("/documents/bm25")
+    assert preview.status_code == 200
+    body = preview.json()
+    assert body["doc_id"] == "bm25"
+    assert body["text"]
+    missing = client.get("/documents/not-a-note")
+    assert missing.status_code == 404
+
+
 def test_ask_returns_answer_and_citations() -> None:
     response = client.post("/ask", json={"question": "Why does chunking use overlap?", "k": 4})
     assert response.status_code == 200
@@ -116,6 +134,8 @@ def test_health_reports_rerank_flag() -> None:
     payload = response.json()
     assert "rerank_available" in payload
     assert payload["encoder"] == payload["index_encoder"]
+    assert payload["stale"] is False
+    assert payload["documents"] >= 8
 
 
 def test_ask_abstains_on_off_topic_question() -> None:

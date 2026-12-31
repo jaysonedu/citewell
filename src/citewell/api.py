@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from citewell.answer import answer_question
+from citewell.catalog import build_catalog, document_payload, get_document, index_is_stale
 from citewell.corpus import load_corpus
 from citewell.embeddings import (
     HASH_ENCODER_NAME,
@@ -84,11 +85,18 @@ def get_runtime() -> tuple[HybridIndex, object]:
         loaded = None
 
     _embedder = _select_embedder(loaded.encoder_name if loaded is not None else None)
-    if loaded is not None and loaded.encoder_name == _embedder.name:
+    corpus_dir = default_corpus_dir()
+    stale = index_is_stale(
+        corpus_dir,
+        index_dir,
+        chunk_size=loaded.chunk_size if loaded is not None else None,
+        chunk_overlap=loaded.chunk_overlap if loaded is not None else None,
+    )
+    if loaded is not None and loaded.encoder_name == _embedder.name and not stale:
         _index = loaded
     else:
         _index = ingest_and_index(
-            default_corpus_dir(),
+            corpus_dir,
             index_dir,
             embedder=_embedder,
         )
@@ -103,12 +111,16 @@ def get_runtime() -> tuple[HybridIndex, object]:
 def health() -> dict[str, object]:
     try:
         index, embedder = get_runtime()
+        catalog = build_catalog(default_corpus_dir(), default_index_dir())
         return {
             "status": "ok",
             "index_loaded": True,
             "encoder": embedder.name,
             "index_encoder": index.encoder_name,
             "chunks": len(index.chunks),
+            "documents": catalog["document_count"],
+            "corpus_fingerprint": catalog["corpus_fingerprint"],
+            "stale": False,
             "rerank_available": rerank_available(),
         }
     except Exception as exc:
@@ -124,6 +136,20 @@ def docs_index() -> dict[str, object]:
             for doc in documents
         ]
     }
+
+
+@app.get("/catalog")
+def catalog() -> dict[str, object]:
+    return build_catalog(default_corpus_dir(), default_index_dir())
+
+
+@app.get("/documents/{doc_id}")
+def document_preview(doc_id: str) -> dict[str, object]:
+    try:
+        document = get_document(doc_id, default_corpus_dir())
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return document_payload(document)
 
 
 def _run_search(question: str, k: int, mode: str, rerank: bool) -> dict[str, object]:
