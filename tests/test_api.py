@@ -194,6 +194,9 @@ def test_reading_room_serves_html() -> None:
     assert 'id="example-chips"' in response.text
     assert 'id="holdings-filter"' in response.text
     assert 'id="runtime-meta"' in response.text
+    assert 'id="inspector"' in response.text
+    assert 'id="reader"' in response.text
+    assert 'id="history"' in response.text
 
 
 def test_runtime_rebuilds_when_index_encoder_mismatches(tmp_path, monkeypatch) -> None:
