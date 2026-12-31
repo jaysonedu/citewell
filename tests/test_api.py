@@ -92,6 +92,9 @@ def test_ask_returns_answer_and_citations() -> None:
     assert payload["retrieval"]["k"] == 4
     assert payload["retrieval"]["max_per_doc"] == 2
     assert payload["retrieval"]["encoder"]
+    assert payload["aligned"] is True
+    assert payload["encoder"] == payload["index_encoder"]
+    assert payload["retrieval"]["aligned"] is True
     hit = payload["hits"][0]
     assert hit["bm25_rank"] >= 1
     assert "bm25_score" in hit
@@ -197,6 +200,33 @@ def test_reading_room_serves_html() -> None:
     assert 'id="inspector"' in response.text
     assert 'id="reader"' in response.text
     assert 'id="history"' in response.text
+    assert 'id="lookup-hint"' in response.text
+    assert "encoder mismatch" not in response.text
+    script = client.get("/static/app.js")
+    assert script.status_code == 200
+    assert "encodersAligned" in script.text
+    assert "encoder mismatch" in script.text
+    assert "showMismatch" in script.text
+
+
+def test_successful_lookup_reports_aligned_encoders() -> None:
+    ready = client.get("/ready")
+    assert ready.status_code == 200
+    ready_payload = ready.json()
+    assert ready_payload["aligned"] is True
+    assert ready_payload["encoder"] == ready_payload["index_encoder"]
+
+    response = client.post(
+        "/ask",
+        json={"question": "Why does chunking use overlap?", "k": 4, "mode": "hybrid"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["abstained"] is False
+    assert payload["aligned"] is True
+    assert payload["encoder"] == payload["index_encoder"] == ready_payload["encoder"]
+    html = client.get("/").text
+    assert "encoder mismatch" not in html
 
 
 def test_runtime_rebuilds_when_index_encoder_mismatches(tmp_path, monkeypatch) -> None:
@@ -224,6 +254,55 @@ def test_runtime_rebuilds_when_index_encoder_mismatches(tmp_path, monkeypatch) -
             json={"question": "Why does chunking use overlap?", "k": 3, "mode": "hybrid"},
         )
         assert response.status_code == 200
-        assert response.json()["encoder"] == HASH_ENCODER_NAME
+        payload = response.json()
+        assert payload["encoder"] == HASH_ENCODER_NAME
+        assert payload["aligned"] is True
+        assert payload["index_encoder"] == HASH_ENCODER_NAME
     finally:
         reset_runtime()
+
+
+def test_minilm_alias_index_stays_aligned_for_lookup(tmp_path, monkeypatch) -> None:
+    class FakeMiniLM(HashingEmbedder):
+        def __init__(self, model_name: str = "sentence-transformers/all-MiniLM-L6-v2") -> None:
+            super().__init__()
+            self.name = model_name
+
+    ingest_and_index(
+        default_corpus_dir(),
+        tmp_path,
+        embedder=FakeMiniLM(),
+    )
+    meta_path = tmp_path / "index.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["encoder_name"] = "all-MiniLM-L6-v2"
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+
+    monkeypatch.delenv("CITEWELL_EMBEDDER", raising=False)
+    monkeypatch.setattr("citewell.api.MiniLMEmbedder", FakeMiniLM)
+    monkeypatch.setattr("citewell.api.default_index_dir", lambda: tmp_path)
+    reset_runtime()
+    try:
+        ready = client.get("/ready")
+        assert ready.status_code == 200
+        ready_payload = ready.json()
+        assert ready_payload["aligned"] is True
+        assert ready_payload["encoder"] == "sentence-transformers/all-MiniLM-L6-v2"
+
+        response = client.post(
+            "/ask",
+            json={"question": "Why does chunking use overlap?", "k": 4, "mode": "hybrid"},
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["abstained"] is False
+        assert payload["aligned"] is True
+        assert payload["encoder"] == "sentence-transformers/all-MiniLM-L6-v2"
+        html = client.get("/").text
+        assert "encoder mismatch" not in html
+        script = client.get("/static/app.js").text
+        assert "encodersAligned(live, persisted)" in script
+        assert "!namesMatch" in script
+    finally:
+        reset_runtime()
+

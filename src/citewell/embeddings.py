@@ -13,6 +13,32 @@ HASH_ENCODER_NAME = "hashing-v1"
 MINILM_ENCODER_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 DEFAULT_DIM = 384
 
+_HASH_ALIASES = {"hash", "hashing", HASH_ENCODER_NAME}
+_MINILM_ALIASES = {
+    "minilm",
+    "dense",
+    "all-minilm-l6-v2",
+    MINILM_ENCODER_NAME.lower(),
+}
+
+
+def canonical_encoder_name(name: str | None) -> str:
+    """Map encoder aliases onto the persisted index encoder name."""
+    raw = (name or "").strip()
+    key = raw.lower()
+    if key in _HASH_ALIASES:
+        return HASH_ENCODER_NAME
+    if key in _MINILM_ALIASES:
+        return MINILM_ENCODER_NAME
+    return raw
+
+
+def encoders_aligned(live: str | None, persisted: str | None) -> bool:
+    """Return True when the live query encoder matches the persisted index encoder."""
+    left = canonical_encoder_name(live)
+    right = canonical_encoder_name(persisted)
+    return bool(left) and left == right
+
 
 class Embedder(Protocol):
     name: str
@@ -77,10 +103,10 @@ class MiniLMEmbedder:
 
 
 def get_embedder(name: str = "hash") -> Embedder:
-    key = name.strip().lower()
-    if key in {"hash", "hashing", HASH_ENCODER_NAME}:
+    canonical = canonical_encoder_name(name)
+    if canonical == HASH_ENCODER_NAME:
         return HashingEmbedder()
-    if key in {"minilm", "dense", MINILM_ENCODER_NAME}:
+    if canonical == MINILM_ENCODER_NAME:
         return MiniLMEmbedder()
     raise ValueError(f"Unknown embedder: {name}")
 

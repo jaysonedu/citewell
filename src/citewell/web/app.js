@@ -15,14 +15,66 @@ const rerankEl = document.getElementById("rerank");
 const rerankControl = document.getElementById("rerank-control");
 const retrievalMetaEl = document.getElementById("retrieval-meta");
 const runtimeMetaEl = document.getElementById("runtime-meta");
+const lookupHintEl = document.getElementById("lookup-hint");
 const inspectorEl = document.getElementById("inspector");
 const readerEl = document.getElementById("reader");
 const historyEl = document.getElementById("history");
 const historyEmptyEl = document.getElementById("history-empty");
 
 const HISTORY_KEY = "citewell.history";
+const LOOKUP_HINT = "Enter looks up · Shift+Enter adds a line · BM25, dense, or hybrid";
 let holdings = [];
 let history = loadHistory();
+let runtimeAlignment = { encoder: "", index_encoder: "", aligned: true };
+
+function canonicalEncoder(name) {
+  const raw = String(name || "").trim();
+  const key = raw.toLowerCase();
+  if (!key) {
+    return "";
+  }
+  if (key === "hash" || key === "hashing" || key === "hashing-v1") {
+    return "hashing-v1";
+  }
+  if (
+    key === "minilm" ||
+    key === "dense" ||
+    key === "all-minilm-l6-v2" ||
+    key === "sentence-transformers/all-minilm-l6-v2"
+  ) {
+    return "sentence-transformers/all-MiniLM-L6-v2";
+  }
+  return raw;
+}
+
+function encodersAligned(live, persisted) {
+  const left = canonicalEncoder(live);
+  const right = canonicalEncoder(persisted);
+  return Boolean(left && right && left === right);
+}
+
+function renderLookupHint(runtime) {
+  if (!lookupHintEl) {
+    return;
+  }
+  const live = runtime && (runtime.encoder || "");
+  const persisted = runtime && (runtime.index_encoder || "");
+  const namesMatch = encodersAligned(live, persisted);
+  const showMismatch = Boolean(live && persisted) && !namesMatch;
+  lookupHintEl.textContent = showMismatch ? `${LOOKUP_HINT} · encoder mismatch` : LOOKUP_HINT;
+}
+
+function rememberRuntime(runtime) {
+  if (!runtime) {
+    return;
+  }
+  runtimeAlignment = {
+    encoder: runtime.encoder || runtimeAlignment.encoder,
+    index_encoder: runtime.index_encoder || runtimeAlignment.index_encoder,
+    aligned: runtime.aligned,
+  };
+  renderLookupHint(runtimeAlignment);
+}
 
 function setStatus(message, isError = false) {
   if (!message) {
@@ -367,6 +419,11 @@ async function loadHealth() {
     if (healthPayload.rerank_available) {
       rerankControl.hidden = false;
     }
+    rememberRuntime({
+      encoder: payload.encoder || healthPayload.encoder,
+      index_encoder: payload.index_encoder || healthPayload.index_encoder,
+      aligned: payload.aligned,
+    });
     if (ready.ok && payload.status === "ready") {
       runtimeMetaEl.textContent =
         `${payload.chunks} chunks · encoder ${payload.encoder} · ready`;
@@ -404,9 +461,15 @@ async function submitQuestion() {
       throw new Error(typeof detail === "string" ? detail : "The lookup failed.");
     }
     setStatus("");
+    rememberRuntime({
+      encoder: payload.encoder,
+      index_encoder: payload.index_encoder || runtimeAlignment.index_encoder,
+      aligned: payload.aligned,
+    });
     renderAnswer(payload);
     renderCitations(payload.citations || [], Boolean(payload.abstained));
     rememberLookup(query);
+    loadHealth();
     if (!payload.abstained && payload.citations && payload.citations[0]) {
       openDocument(payload.citations[0].doc_id);
     }

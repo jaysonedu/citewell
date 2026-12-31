@@ -20,6 +20,8 @@ from citewell.embeddings import (
     MINILM_ENCODER_NAME,
     HashingEmbedder,
     MiniLMEmbedder,
+    canonical_encoder_name,
+    encoders_aligned,
     get_embedder,
     resolve_embedder,
 )
@@ -75,9 +77,10 @@ def _select_embedder(index_encoder: str | None):
         return get_embedder("hash")
     if requested in {"minilm", "dense"}:
         return get_embedder("minilm")
-    if index_encoder == HASH_ENCODER_NAME:
+    canonical_index = canonical_encoder_name(index_encoder) if index_encoder else None
+    if canonical_index == HASH_ENCODER_NAME:
         return HashingEmbedder()
-    if index_encoder == MINILM_ENCODER_NAME:
+    if canonical_index == MINILM_ENCODER_NAME:
         try:
             return MiniLMEmbedder()
         except Exception:
@@ -90,7 +93,7 @@ def get_runtime() -> tuple[HybridIndex, object]:
     if (
         _index is not None
         and _embedder is not None
-        and _index.encoder_name == getattr(_embedder, "name", None)
+        and encoders_aligned(_index.encoder_name, getattr(_embedder, "name", None))
     ):
         return _index, _embedder
 
@@ -110,7 +113,11 @@ def get_runtime() -> tuple[HybridIndex, object]:
         chunk_size=loaded.chunk_size if loaded is not None else None,
         chunk_overlap=loaded.chunk_overlap if loaded is not None else None,
     )
-    if loaded is not None and loaded.encoder_name == _embedder.name and not stale:
+    if (
+        loaded is not None
+        and encoders_aligned(loaded.encoder_name, _embedder.name)
+        and not stale
+    ):
         _index = loaded
     else:
         _index = ingest_and_index(
@@ -118,7 +125,7 @@ def get_runtime() -> tuple[HybridIndex, object]:
             index_dir,
             embedder=_embedder,
         )
-    if _index.encoder_name != getattr(_embedder, "name", None):
+    if not encoders_aligned(_index.encoder_name, getattr(_embedder, "name", None)):
         raise RuntimeError(
             f"Index encoder is {_index.encoder_name}, but query encoder is {_embedder.name}"
         )
@@ -135,7 +142,7 @@ def ready() -> JSONResponse:
     try:
         index, embedder = get_runtime()
         catalog = build_catalog(default_corpus_dir(), default_index_dir())
-        aligned = index.encoder_name == getattr(embedder, "name", None)
+        aligned = encoders_aligned(getattr(embedder, "name", None), index.encoder_name)
         stale = bool(catalog["stale"])
         payload = {
             "status": "ready" if aligned and not stale else "not_ready",
@@ -183,6 +190,7 @@ def health() -> dict[str, object]:
             "index_loaded": True,
             "encoder": embedder.name,
             "index_encoder": index.encoder_name,
+            "aligned": encoders_aligned(embedder.name, index.encoder_name),
             "chunks": len(index.chunks),
             "documents": catalog["document_count"],
             "corpus_fingerprint": catalog["corpus_fingerprint"],
@@ -245,11 +253,14 @@ def _run_search(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     encoder = getattr(embedder, "name", HASH_ENCODER_NAME)
+    index_encoder = index.encoder_name
     return {
         "query": question,
         "mode": mode,
         "k": k,
         "encoder": encoder,
+        "index_encoder": index_encoder,
+        "aligned": encoders_aligned(encoder, index_encoder),
         "rerank": rerank,
         "max_per_doc": max_per_doc,
         "hits": [hit_debug_dict(hit) for hit in hits],
@@ -290,9 +301,13 @@ def ask(payload: AskRequest) -> dict[str, object]:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     body = result.to_dict()
     body["encoder"] = getattr(embedder, "name", HASH_ENCODER_NAME)
+    body["index_encoder"] = index.encoder_name
+    body["aligned"] = encoders_aligned(body["encoder"], index.encoder_name)
     retrieval = body.get("retrieval")
     if isinstance(retrieval, dict):
         retrieval["encoder"] = body["encoder"]
+        retrieval["index_encoder"] = body["index_encoder"]
+        retrieval["aligned"] = body["aligned"]
     return body
 
 
