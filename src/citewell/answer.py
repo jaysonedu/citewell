@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from citewell.abstain import ABSTAIN_MESSAGE, content_coverage, should_abstain
 from citewell.citations import citation_from_hit
 from citewell.embeddings import Embedder
 from citewell.index import HybridIndex
@@ -26,6 +27,9 @@ class AnswerResult:
         k: int = 4,
         encoder: str = "",
         rerank: bool = False,
+        abstained: bool = False,
+        coverage: float = 0.0,
+        abstain_reason: str | None = None,
     ) -> None:
         self.question = question
         self.answer = answer
@@ -35,6 +39,9 @@ class AnswerResult:
         self.k = k
         self.encoder = encoder
         self.rerank = rerank
+        self.abstained = abstained
+        self.coverage = coverage
+        self.abstain_reason = abstain_reason
 
     def to_dict(self) -> dict[str, object]:
         hit_by_id = {hit.chunk.chunk_id: hit for hit in self.hits}
@@ -68,6 +75,9 @@ class AnswerResult:
                 "rerank": self.rerank,
                 "hits": [hit_debug_dict(hit) for hit in self.hits],
             },
+            "abstained": self.abstained,
+            "coverage": self.coverage,
+            "abstain_reason": self.abstain_reason,
         }
 
 
@@ -117,19 +127,21 @@ def answer_question(
 
     hits = search(index, question, embedder, k=k, mode=mode, rerank=rerank)
     encoder = getattr(embedder, "name", "")
-    if not hits:
+    coverage = content_coverage(question, hits)
+    if should_abstain(question, hits):
+        reason = "no_hits" if not hits else "low_coverage"
         return AnswerResult(
             question=question,
-            answer=(
-                "No supporting passages were retrieved for this question. "
-                "Try a more specific wording, or rebuild the index after ingest."
-            ),
+            answer=ABSTAIN_MESSAGE,
             citations=[],
-            hits=[],
+            hits=hits,
             mode=mode,
             k=k,
             encoder=encoder,
             rerank=rerank,
+            abstained=True,
+            coverage=coverage,
+            abstain_reason=reason,
         )
 
     citations: list[Citation] = []
@@ -153,4 +165,7 @@ def answer_question(
         k=k,
         encoder=encoder,
         rerank=rerank,
+        abstained=False,
+        coverage=coverage,
+        abstain_reason=None,
     )

@@ -9,7 +9,7 @@ from pathlib import Path
 from citewell.answer import answer_question
 from citewell.citations import format_citations
 from citewell.embeddings import HASH_ENCODER_NAME, get_embedder, resolve_embedder
-from citewell.evaluate import format_eval_table, load_questions, run_eval
+from citewell.evaluate import evaluate_abstain, format_eval_table, load_questions, run_eval
 from citewell.index import load_index
 from citewell.models import Hit
 from citewell.paths import default_corpus_dir, default_eval_path, default_index_dir
@@ -93,10 +93,15 @@ def cmd_ask(args: argparse.Namespace) -> int:
         mode=args.mode,
         rerank=args.rerank,
     )
-    print(result.answer)
-    print()
-    print("Citations")
-    print(format_citations(result.citations))
+    if result.abstained:
+        print("Abstain")
+        print(result.answer)
+        print(f"coverage: {result.coverage:.3f}  reason: {result.abstain_reason}")
+    else:
+        print(result.answer)
+        print()
+        print("Citations")
+        print(format_citations(result.citations))
     print()
     print(
         format_retrieval_debug(
@@ -112,14 +117,16 @@ def cmd_ask(args: argparse.Namespace) -> int:
 def cmd_eval(args: argparse.Namespace) -> int:
     embedder = _resolve(args.embedder)
     index = load_index(args.index)
+    questions = load_questions(args.questions)
     rows = run_eval(
         index,
         embedder,
-        load_questions(args.questions),
+        questions,
         k=args.k,
         rerank=args.rerank,
     )
-    print(format_eval_table(rows))
+    abstain = evaluate_abstain(index, embedder, questions, k=args.k, rerank=args.rerank)
+    print(format_eval_table(rows, abstain))
     return 0
 
 
@@ -160,7 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--rerank", action="store_true")
     ask.set_defaults(func=cmd_ask)
 
-    ev = sub.add_parser("eval", help="Report Recall@k, MRR, and citation hit rate")
+    ev = sub.add_parser("eval", help="Report answerable Recall@k/MRR and abstain accuracy")
     _add_shared(ev)
     ev.add_argument("--questions", type=Path, default=default_eval_path())
     ev.add_argument("--k", type=int, default=5)

@@ -215,6 +215,11 @@ button:disabled {
   white-space: pre-wrap;
 }
 
+.answer-panel.abstain {
+  border-left: 3px solid var(--oxblood);
+  background: var(--paper-deep);
+}
+
 .status {
   margin-bottom: 16px;
   padding: 10px 12px;
