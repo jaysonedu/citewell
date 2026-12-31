@@ -1,0 +1,142 @@
+[
+  {
+    "id": "q01",
+    "question": "Why is retrieval treated as a citation problem rather than only a ranking problem?",
+    "gold_doc_ids": ["why-retrieval"]
+  },
+  {
+    "id": "q02",
+    "question": "Which two families of retrievers does the handbook say cover most practical needs?",
+    "gold_doc_ids": ["why-retrieval"]
+  },
+  {
+    "id": "q03",
+    "question": "Why does chunking use overlap between windows?",
+    "gold_doc_ids": ["chunking"]
+  },
+  {
+    "id": "q04",
+    "question": "What metadata does every chunk store, including character offsets?",
+    "gold_doc_ids": ["chunking"]
+  },
+  {
+    "id": "q05",
+    "question": "What do the BM25 parameters k1 and b control?",
+    "gold_doc_ids": ["bm25"]
+  },
+  {
+    "id": "q06",
+    "question": "Why is BM25 weak when a query and passage share meaning but not tokens?",
+    "gold_doc_ids": ["bm25"]
+  },
+  {
+    "id": "q07",
+    "question": "What is the default dense encoder and how many dimensions does it produce?",
+    "gold_doc_ids": ["dense-embeddings"]
+  },
+  {
+    "id": "q08",
+    "question": "Why do unit tests use a hashing embedder instead of MiniLM?",
+    "gold_doc_ids": ["dense-embeddings"]
+  },
+  {
+    "id": "q09",
+    "question": "How does Reciprocal Rank Fusion score a chunk that appears on both lists?",
+    "gold_doc_ids": ["hybrid-fusion"]
+  },
+  {
+    "id": "q10",
+    "question": "Why is rank fusion preferred over a weighted sum of raw BM25 and cosine scores?",
+    "gold_doc_ids": ["hybrid-fusion"]
+  },
+  {
+    "id": "q11",
+    "question": "When should a cross-encoder rerank candidates instead of scoring the whole corpus?",
+    "gold_doc_ids": ["reranking"]
+  },
+  {
+    "id": "q12",
+    "question": "What happens if rerank is requested but the cross-encoder model is missing?",
+    "gold_doc_ids": ["reranking"]
+  },
+  {
+    "id": "q13",
+    "question": "What fields must every citation include?",
+    "gold_doc_ids": ["citations"]
+  },
+  {
+    "id": "q14",
+    "question": "What does citation hit rate measure?",
+    "gold_doc_ids": ["citations", "evaluation"]
+  },
+  {
+    "id": "q15",
+    "question": "How is Recall at k defined for the eval set?",
+    "gold_doc_ids": ["evaluation"]
+  },
+  {
+    "id": "q16",
+    "question": "How does mean reciprocal rank treat a question with no gold document in the results?",
+    "gold_doc_ids": ["evaluation"]
+  },
+  {
+    "id": "q17",
+    "question": "What two structures does the indexer build from the chunk table?",
+    "gold_doc_ids": ["indexing"]
+  },
+  {
+    "id": "q18",
+    "question": "Why does the index record the encoder name and vector width?",
+    "gold_doc_ids": ["indexing"]
+  },
+  {
+    "id": "q19",
+    "question": "What should happen if a question is empty at query time?",
+    "gold_doc_ids": ["query-handling"]
+  },
+  {
+    "id": "q20",
+    "question": "Why must the answerer never search the raw corpus on its own?",
+    "gold_doc_ids": ["query-handling"]
+  },
+  {
+    "id": "q21",
+    "question": "How can a gold sentence be lost when chunk overlap is zero?",
+    "gold_doc_ids": ["failure-modes", "chunking"]
+  },
+  {
+    "id": "q22",
+    "question": "Why is a missing citation list on a non-empty retrieval considered a bug?",
+    "gold_doc_ids": ["failure-modes", "citations"]
+  },
+  {
+    "id": "q23",
+    "question": "What four commands make up the local RAG loop?",
+    "gold_doc_ids": ["local-rag"]
+  },
+  {
+    "id": "q24",
+    "question": "What should the reading-room UI show when nothing was retrieved?",
+    "gold_doc_ids": ["local-rag"]
+  },
+  {
+    "id": "q25",
+    "question": "Does the default extractive answerer require an OpenAI key?",
+    "gold_doc_ids": ["citations", "local-rag"]
+  },
+  {
+    "id": "q26",
+    "question": "What candidate pool size does hybrid fusion typically retrieve before cutting to k?",
+    "gold_doc_ids": ["hybrid-fusion"]
+  },
+  {
+    "id": "q27",
+    "question": "Why is FAISS not required for this handbook corpus?",
+    "gold_doc_ids": ["dense-embeddings", "indexing"]
+  },
+  {
+    "id": "q28",
+    "question": "Which metrics should evaluation report for BM25-only, dense-only, and hybrid runs?",
+    "gold_doc_ids": ["hybrid-fusion", "evaluation"]
+  }
+]

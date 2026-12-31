@@ -20,13 +20,14 @@ def ingest_and_index(
     index_dir: Path | None = None,
     *,
     embedder_name: str = "hash",
+    embedder: Embedder | None = None,
     size: int = 120,
     overlap: int = 30,
 ) -> HybridIndex:
     corpus_dir = corpus_dir or default_corpus_dir()
     index_dir = index_dir or default_index_dir()
     _, chunks = ingest_corpus(corpus_dir, index_dir, size=size, overlap=overlap)
-    embedder = get_embedder(embedder_name)
+    embedder = embedder or get_embedder(embedder_name)
     index = build_index(chunks, embedder, chunk_size=size, chunk_overlap=overlap)
     save_index(index, index_dir)
     return index
