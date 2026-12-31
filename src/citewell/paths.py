@@ -1,0 +1,26 @@
+"""Resolve corpus, eval, and index directories from the repo or install layout."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+
+def repo_root() -> Path:
+    """Return the project root when running from a source checkout."""
+    here = Path(__file__).resolve()
+    for candidate in (here.parents[2], Path.cwd()):
+        if (candidate / "data" / "corpus").is_dir():
+            return candidate
+    return Path.cwd()
+
+
+def default_corpus_dir() -> Path:
+    return repo_root() / "data" / "corpus"
+
+
+def default_eval_path() -> Path:
+    return repo_root() / "data" / "eval" / "questions.json"
+
+
+def default_index_dir() -> Path:
+    return repo_root() / ".citewell" / "index"
