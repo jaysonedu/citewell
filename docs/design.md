@@ -34,6 +34,8 @@ If content-term coverage of the retrieved passages is below `0.34`, citewell abs
 
 The default generator is extractive. It does not need an API key. Any later rewrite must keep the same citation list.
 
+Each quoted sentence must appear in the cited chunk. The answer lead names the supporting document titles, then quotes unique snippets so a repeated overlap window is not printed twice. The payload also groups citations by document in `sources`.
+
 ## Evaluation
 
 `data/eval/questions.json` stores questions with gold document ids. Recall@k is 1 if any gold document appears in the top `k` unique retrieved documents. MRR uses the rank of the first gold document and is 0 on a miss. Citation hit rate is 1 if any returned citation names a gold document. The eval command reports BM25-only, dense-only, and hybrid rows on the answerable split, and labels the encoder.
