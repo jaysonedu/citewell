@@ -35,6 +35,80 @@ def test_ask_returns_answer_and_citations() -> None:
     assert first["snippet"]
     assert first["doc_id"]
     assert first["chunk_id"]
+    assert payload["retrieval"]["mode"] == "hybrid"
+    assert payload["retrieval"]["k"] == 4
+    assert payload["retrieval"]["encoder"]
+    hit = payload["hits"][0]
+    assert hit["bm25_rank"] >= 1
+    assert "bm25_score" in hit
+    assert hit["dense_rank"] >= 1
+    assert "dense_score" in hit
+    assert hit["rrf_score"] > 0
+    assert first["rrf_score"] == hit["rrf_score"]
+
+
+def test_ask_honors_retrieval_mode() -> None:
+    response = client.post(
+        "/ask",
+        json={"question": "What do the BM25 parameters k1 and b control?", "k": 3, "mode": "bm25"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["retrieval"]["mode"] == "bm25"
+    assert payload["hits"]
+    assert all(hit["source"] == "bm25" for hit in payload["hits"])
+
+
+def test_ask_rejects_unknown_mode() -> None:
+    response = client.post(
+        "/ask",
+        json={"question": "Why does chunking use overlap?", "mode": "sparse"},
+    )
+    assert response.status_code == 400
+
+
+def test_search_returns_retrieval_debug() -> None:
+    response = client.get(
+        "/search",
+        params={"q": "reciprocal rank fusion", "k": 3, "mode": "hybrid"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["query"] == "reciprocal rank fusion"
+    assert payload["mode"] == "hybrid"
+    assert payload["k"] == 3
+    assert payload["encoder"]
+    assert payload["hits"]
+    hit = payload["hits"][0]
+    for field in (
+        "chunk_id",
+        "doc_id",
+        "title",
+        "score",
+        "rank",
+        "source",
+        "bm25_rank",
+        "bm25_score",
+        "dense_rank",
+        "dense_score",
+        "rrf_score",
+    ):
+        assert field in hit
+
+
+def test_search_dense_mode() -> None:
+    response = client.get("/search", params={"q": "hashing embedder", "k": 2, "mode": "dense"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["mode"] == "dense"
+    assert len(payload["hits"]) == 2
+    assert all(hit["source"] == "dense" for hit in payload["hits"])
+
+
+def test_health_reports_rerank_flag() -> None:
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert "rerank_available" in response.json()
 
 
 def test_ask_rejects_empty_question() -> None:
@@ -47,3 +121,5 @@ def test_reading_room_serves_html() -> None:
     assert response.status_code == 200
     assert "citewell" in response.text
     assert "Question" in response.text
+    assert 'id="mode"' in response.text
+    assert 'id="k"' in response.text
