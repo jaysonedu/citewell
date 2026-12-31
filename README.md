@@ -21,7 +21,7 @@ Keyword search misses paraphrases. Dense search misses rare terms. Ungrounded ge
 3. Build a BM25 index and a NumPy matrix of dense vectors.
 4. Retrieve with both signals and fuse ranks with Reciprocal Rank Fusion. Cap each note at two chunks and skip near-duplicate overlapping windows so one document cannot fill the top `k`.
 5. Optionally rerank the candidate pool with a cross-encoder when that model is available.
-6. Write an extractive answer that quotes supporting sentences and returns citation cards.
+6. Write an extractive answer that quotes supporting sentences, checks that those sentences appear in the cited chunks, and returns citation cards grouped by source document.
 
 Ingest also writes a corpus fingerprint and per-document SHA-256 hashes. `citewell catalog` and `GET /catalog` report those hashes and mark the index stale when a note changes. `serve` rebuilds a stale index with the same encoder that the query path will use.
 
@@ -119,7 +119,7 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 | `GET` | `/docs-index` | Handbook titles and document ids |
 | `GET` | `/catalog` | Document hashes, chunk counts, excerpts, and whether the index is stale |
 | `GET` | `/documents/{doc_id}` | Full source note for reading-room preview |
-| `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid", "max_per_doc": 2 }` → answer, citations, retrieval debug, or an abstain payload |
+| `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid", "max_per_doc": 2 }` → answer, citations, grouped sources, retrieval debug, or an abstain payload |
 | `GET` | `/search` | `q`, `k`, `mode`, `max_per_doc` → retrieval hits with BM25, dense, and RRF scores |
 | `GET` | `/` | Reading-room UI |
 

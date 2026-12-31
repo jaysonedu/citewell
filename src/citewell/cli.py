@@ -113,6 +113,12 @@ def cmd_ask(args: argparse.Namespace) -> int:
         print()
         print("Citations")
         print(format_citations(result.citations))
+        if result.sources:
+            print()
+            print("Sources")
+            for source in result.sources:
+                chunks = ", ".join(str(chunk_id) for chunk_id in source["chunk_ids"])
+                print(f"- {source['title']} ({source['doc_id']}): {chunks}")
     print()
     print(
         format_retrieval_debug(
