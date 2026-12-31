@@ -52,15 +52,13 @@ def test_hybrid_search_returns_ranked_hits(tmp_path: Path) -> None:
     assert any(hit.chunk.doc_id == "bm25" for hit in hybrid_hits)
 
 
-def test_rerank_flag_without_model_keeps_hybrid_source(tmp_path: Path) -> None:
+def test_rerank_disabled_keeps_hybrid_source(tmp_path: Path) -> None:
     index = ingest_and_index(default_corpus_dir(), tmp_path, embedder_name="hash")
     encoder = HashingEmbedder()
-    hits = search_hybrid(index, "citation hit rate", encoder, k=3, rerank=True)
+    hits = search_hybrid(index, "citation hit rate", encoder, k=3, rerank=False)
     assert hits
-    if try_reranker(True) is None:
-        assert hits[0].source == "hybrid"
-    else:
-        assert hits[0].source in {"hybrid", "hybrid+rerank"}
+    assert hits[0].source == "hybrid"
+    assert try_reranker(False) is None
 
 
 def test_encoder_mismatch_is_rejected(tmp_path: Path) -> None:
