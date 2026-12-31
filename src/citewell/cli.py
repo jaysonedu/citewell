@@ -1,4 +1,4 @@
-"""Command line: ingest, catalog, ask, eval, serve."""
+"""Command line: ingest, catalog, ask, eval, status, serve."""
 
 from __future__ import annotations
 
@@ -8,7 +8,13 @@ import sys
 from pathlib import Path
 
 from citewell.answer import answer_question
-from citewell.catalog import build_catalog, document_payload, get_document, validate_corpus
+from citewell.catalog import (
+    build_catalog,
+    document_payload,
+    get_document,
+    index_is_stale,
+    validate_corpus,
+)
 from citewell.citations import format_citations
 from citewell.embeddings import HASH_ENCODER_NAME, get_embedder, resolve_embedder
 from citewell.evaluate import (
@@ -221,6 +227,26 @@ def cmd_validate(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 1
 
 
+def cmd_status(args: argparse.Namespace) -> int:
+    catalog = build_catalog(args.corpus, args.index)
+    stale = index_is_stale(args.corpus, args.index)
+    print(f"documents: {catalog['document_count']}")
+    print(f"fingerprint: {catalog['corpus_fingerprint']}")
+    print(f"stale: {str(stale).lower()}")
+    try:
+        index = load_index(args.index)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"index: missing ({exc})")
+        return 1
+    embedder = _resolve(args.embedder)
+    aligned = index.encoder_name == embedder.name
+    print(f"chunks: {len(index.chunks)}")
+    print(f"index_encoder: {index.encoder_name}")
+    print(f"query_encoder: {embedder.name}")
+    print(f"aligned: {str(aligned).lower()}")
+    return 0 if aligned and not stale else 1
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
@@ -283,6 +309,11 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--rerank", action="store_true")
     ev.add_argument("--json", type=Path, help="Write per-question traces and split metrics")
     ev.set_defaults(func=cmd_eval)
+
+    status = sub.add_parser("status", help="Report corpus freshness and encoder alignment")
+    _add_shared(status)
+    status.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    status.set_defaults(func=cmd_status)
 
     serve = sub.add_parser("serve", help="Run the FastAPI server")
     serve.add_argument("--host", default="127.0.0.1")
