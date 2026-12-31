@@ -20,6 +20,9 @@ const inspectorEl = document.getElementById("inspector");
 const readerEl = document.getElementById("reader");
 const historyEl = document.getElementById("history");
 const historyEmptyEl = document.getElementById("history-empty");
+const saveQueryEl = document.getElementById("save-query");
+const savedQueriesEl = document.getElementById("saved-queries");
+const savedEmptyEl = document.getElementById("saved-empty");
 
 const HISTORY_KEY = "citewell.history";
 const LOOKUP_HINT = "Enter looks up · Shift+Enter adds a line · BM25, dense, or hybrid";
@@ -490,8 +493,71 @@ async function submitQuestion() {
   }
 }
 
+function renderSavedQueries(queries) {
+  const items = queries || [];
+  savedEmptyEl.hidden = items.length > 0;
+  savedQueriesEl.innerHTML = items
+    .map(
+      (item) => `
+        <li>
+          <button type="button" class="text-link" data-saved-id="${escapeHtml(item.id)}">
+            ${escapeHtml(item.question)}
+          </button>
+          <button type="button" class="text-link" data-delete-saved="${escapeHtml(item.id)}">
+            Remove
+          </button>
+        </li>
+      `,
+    )
+    .join("");
+  savedQueriesEl._queries = items;
+}
+
+async function loadSavedQueries() {
+  try {
+    const response = await fetch("/saved-queries");
+    if (!response.ok) {
+      throw new Error("Could not load saved queries.");
+    }
+    const payload = await response.json();
+    renderSavedQueries(payload.queries || []);
+  } catch (error) {
+    savedEmptyEl.hidden = false;
+    savedEmptyEl.textContent = error.message;
+  }
+}
+
+async function saveCurrentQuery() {
+  const query = currentQuery();
+  if (!query.question) {
+    setStatus("Write a question before saving it.", true);
+    return;
+  }
+  const response = await fetch("/saved-queries", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      question: query.question,
+      mode: query.mode,
+      k: query.k,
+    }),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    const detail = payload.detail || "Could not save that query.";
+    setStatus(typeof detail === "string" ? detail : "Could not save that query.", true);
+    return;
+  }
+  setStatus("Query saved.");
+  await loadSavedQueries();
+}
+
 kEl.addEventListener("input", () => {
   kValueEl.textContent = kEl.value;
+});
+
+saveQueryEl.addEventListener("click", () => {
+  saveCurrentQuery();
 });
 
 holdingsFilterEl.addEventListener("input", renderHoldings);
@@ -510,6 +576,37 @@ document.body.addEventListener("click", (event) => {
   const link = event.target.closest("[data-doc-id]");
   if (link) {
     openDocument(link.dataset.docId);
+    return;
+  }
+  const deleteSaved = event.target.closest("[data-delete-saved]");
+  if (deleteSaved) {
+    fetch(`/saved-queries/${deleteSaved.dataset.deleteSaved}`, { method: "DELETE" })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Could not remove that saved query.");
+        }
+        return loadSavedQueries();
+      })
+      .catch((error) => setStatus(error.message, true));
+    return;
+  }
+  const savedItem = event.target.closest("[data-saved-id]");
+  if (savedItem) {
+    const item = (savedQueriesEl._queries || []).find(
+      (query) => query.id === savedItem.dataset.savedId,
+    );
+    if (!item) {
+      return;
+    }
+    questionEl.value = item.question || "";
+    if (item.mode) {
+      modeEl.value = item.mode;
+    }
+    if (item.k) {
+      kEl.value = String(item.k);
+      kValueEl.textContent = String(item.k);
+    }
+    form.requestSubmit();
     return;
   }
   const historyItem = event.target.closest("[data-history-index]");
@@ -549,3 +646,4 @@ renderEmptyInspector();
 renderHistory();
 loadHoldings();
 loadHealth();
+loadSavedQueries();

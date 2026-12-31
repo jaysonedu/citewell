@@ -26,7 +26,7 @@ from citewell.embeddings import (
     resolve_embedder,
 )
 from citewell.index import HybridIndex, load_index
-from citewell.paths import default_corpus_dir, default_index_dir
+from citewell.paths import default_corpus_dir, default_index_dir, default_saved_queries_path
 from citewell.rerank import rerank_available
 from citewell.retrieve import (
     RETRIEVAL_MODES,
@@ -35,6 +35,7 @@ from citewell.retrieve import (
     normalize_mode,
     search,
 )
+from citewell.saved import delete_saved_query, load_saved_queries, save_query
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
@@ -53,6 +54,13 @@ class AskRequest(BaseModel):
     k: int = Field(default=4, ge=1, le=12)
     mode: str = "hybrid"
     rerank: bool = False
+    max_per_doc: int = Field(default=2, ge=1, le=12)
+
+
+class SavedQueryRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    k: int = Field(default=4, ge=1, le=12)
+    mode: str = "hybrid"
     max_per_doc: int = Field(default=2, ge=1, le=12)
 
 
@@ -215,6 +223,33 @@ def docs_index() -> dict[str, object]:
 @app.get("/catalog")
 def catalog() -> dict[str, object]:
     return build_catalog(default_corpus_dir(), default_index_dir())
+
+
+@app.get("/saved-queries")
+def list_saved_queries() -> dict[str, object]:
+    return {"queries": load_saved_queries(default_saved_queries_path())}
+
+
+@app.post("/saved-queries")
+def create_saved_query(payload: SavedQueryRequest) -> dict[str, object]:
+    try:
+        return save_query(
+            payload.question,
+            mode=payload.mode,
+            k=payload.k,
+            max_per_doc=payload.max_per_doc,
+            path=default_saved_queries_path(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/saved-queries/{query_id}")
+def remove_saved_query(query_id: str) -> dict[str, object]:
+    try:
+        return delete_saved_query(query_id, default_saved_queries_path())
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/documents/{doc_id}")

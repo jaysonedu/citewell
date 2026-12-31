@@ -32,8 +32,14 @@ from citewell.evaluate import (
 )
 from citewell.index import load_index
 from citewell.models import Hit
-from citewell.paths import default_corpus_dir, default_eval_path, default_index_dir
+from citewell.paths import (
+    default_corpus_dir,
+    default_eval_path,
+    default_index_dir,
+    default_saved_queries_path,
+)
 from citewell.retrieve import ingest_and_index
+from citewell.saved import delete_saved_query, load_saved_queries, save_query
 
 
 def _add_shared(parser: argparse.ArgumentParser) -> None:
@@ -252,6 +258,37 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0 if aligned and not stale else 1
 
 
+def cmd_saved(args: argparse.Namespace) -> int:
+    path = args.saved
+    if args.saved_command == "list":
+        queries = load_saved_queries(path)
+        if args.json:
+            print(json.dumps({"queries": queries}, indent=2))
+            return 0
+        if not queries:
+            print("No saved queries.")
+            return 0
+        for item in queries:
+            print(
+                f"{item['id']}  {item['mode']}  k={item['k']}  "
+                f"max_per_doc={item['max_per_doc']}  {item['question']}"
+            )
+        return 0
+    if args.saved_command == "add":
+        record = save_query(
+            args.question,
+            mode=args.mode,
+            k=args.k,
+            max_per_doc=args.max_per_doc,
+            path=path,
+        )
+        print(f"saved {record['id']}")
+        return 0
+    delete_saved_query(args.query_id, path)
+    print(f"deleted {args.query_id}")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
@@ -319,6 +356,24 @@ def build_parser() -> argparse.ArgumentParser:
     _add_shared(status)
     status.add_argument("--corpus", type=Path, default=default_corpus_dir())
     status.set_defaults(func=cmd_status)
+
+    saved = sub.add_parser("saved", help="List, save, or delete reading-room queries")
+    saved_sub = saved.add_subparsers(dest="saved_command", required=True)
+    saved_list = saved_sub.add_parser("list", help="List saved queries")
+    saved_list.add_argument("--saved", type=Path, default=default_saved_queries_path())
+    saved_list.add_argument("--json", action="store_true")
+    saved_list.set_defaults(func=cmd_saved)
+    saved_add = saved_sub.add_parser("add", help="Save a query")
+    saved_add.add_argument("question")
+    saved_add.add_argument("--saved", type=Path, default=default_saved_queries_path())
+    saved_add.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
+    saved_add.add_argument("--k", type=int, default=4)
+    saved_add.add_argument("--max-per-doc", type=int, default=2)
+    saved_add.set_defaults(func=cmd_saved, json=False)
+    saved_remove = saved_sub.add_parser("remove", help="Delete a saved query by id")
+    saved_remove.add_argument("query_id")
+    saved_remove.add_argument("--saved", type=Path, default=default_saved_queries_path())
+    saved_remove.set_defaults(func=cmd_saved, json=False)
 
     serve = sub.add_parser("serve", help="Run the FastAPI server")
     serve.add_argument("--host", default="127.0.0.1")
