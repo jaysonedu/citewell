@@ -102,22 +102,20 @@ def answer_question(
         )
 
     citations: list[Citation] = []
-    quoted: list[str] = []
     for hit in hits:
         snippet = supporting_snippet(hit.chunk.text, question)
         citations.append(citation_from_hit(hit, snippet))
-        quoted.append(f"{snippet} [{hit.chunk.title}]")
 
-    lead = (
-        "The handbook notes support the following answer. "
-        "Each sentence is quoted from a retrieved chunk and cited below."
-    )
-    body = " ".join(quoted[:3])
-    if len(hits) > 0 and not citations:
+    if not citations:
         raise RuntimeError("Answer generation dropped citations")
+    lines = [
+        "The handbook notes support this answer. Quoted passages:",
+    ]
+    for index, citation in enumerate(citations[:3], start=1):
+        lines.append(f"{index}. {citation.snippet}")
     return AnswerResult(
         question=question,
-        answer=f"{lead} {body}",
+        answer="\n\n".join(lines),
         citations=citations,
         hits=hits,
     )

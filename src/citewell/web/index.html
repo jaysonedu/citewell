@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>citewell · reading room</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="binding" aria-hidden="true"></div>
+    <header class="masthead">
+      <p class="kicker">Handbook retrieval · cited answers</p>
+      <h1>citewell</h1>
+      <p class="deck">
+        Ask the notes on retrieval, ranking, and evaluation. Every answer quotes
+        the passages it used.
+      </p>
+    </header>
+
+    <main class="room">
+      <section class="desk" aria-labelledby="ask-heading">
+        <h2 id="ask-heading">Question</h2>
+        <form id="ask-form">
+          <label class="sr-only" for="question">Question</label>
+          <textarea
+            id="question"
+            name="question"
+            rows="4"
+            maxlength="500"
+            placeholder="Why does chunking use overlap?"
+            required
+          ></textarea>
+          <div class="actions">
+            <button type="submit" id="ask-button">Look up</button>
+            <p class="hint">Hybrid BM25 and dense search · extractive citations</p>
+          </div>
+        </form>
+
+        <div id="status" class="status" hidden></div>
+
+        <article id="answer-panel" class="answer-panel empty" aria-live="polite">
+          <h2>Answer</h2>
+          <p class="empty-copy">
+            The reading room is quiet. Enter a question and the cited passages
+            will appear here.
+          </p>
+        </article>
+      </section>
+
+      <aside class="catalog" aria-labelledby="cite-heading">
+        <h2 id="cite-heading">Citations</h2>
+        <div id="citations" class="citations empty">
+          <p class="empty-copy">No cards yet. Sources are listed only after a lookup.</p>
+        </div>
+        <section class="holdings">
+          <h3>Holdings</h3>
+          <ol id="holdings"></ol>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="colophon">
+      <p>Original handbook corpus · CPU hybrid RAG · MIT</p>
+    </footer>
+    <script src="/static/app.js"></script>
+  </body>
+</html>
