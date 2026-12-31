@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import time
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from citewell.answer import answer_question
 from citewell.embeddings import Embedder
+from citewell.grounding import snippet_is_grounded
 from citewell.index import HybridIndex
 from citewell.paths import default_eval_path
 from citewell.retrieve import search_bm25, search_dense
@@ -35,6 +37,25 @@ class MetricRow:
     n: int
     encoder: str
     split: str = "answerable"
+
+
+@dataclass
+class QuestionTrace:
+    id: str
+    split: str
+    question: str
+    gold_doc_ids: list[str]
+    retrieved_doc_ids: list[str]
+    cited_doc_ids: list[str]
+    recall_at_k: float | None
+    mrr: float | None
+    citation_hit: float | None
+    abstained: bool
+    coverage: float
+    grounded: bool
+    latency_ms: float
+    mode: str
+    k: int
 
 
 @dataclass
@@ -104,6 +125,14 @@ def _unique_doc_ids(hits_doc_ids: list[str]) -> list[str]:
     return seen
 
 
+def questions_for_split(questions: list[EvalQuestion], split: str) -> list[EvalQuestion]:
+    if split == "answerable":
+        return answerable_questions(questions)
+    if split == "unanswerable":
+        return unanswerable_questions(questions)
+    return [item for item in questions if item.split == split and item.answerable]
+
+
 def evaluate_retriever(
     index: HybridIndex,
     embedder: Embedder,
@@ -114,7 +143,7 @@ def evaluate_retriever(
     rerank: bool = False,
     split: str = "answerable",
 ) -> MetricRow:
-    scored = answerable_questions(questions)
+    scored = questions_for_split(questions, split)
     if not scored:
         raise ValueError("No answerable questions to score")
     recalls: list[float] = []
@@ -203,7 +232,106 @@ def run_eval(
     ]
 
 
-def format_eval_table(rows: list[MetricRow], abstain: AbstainRow | None = None) -> str:
+def trace_hybrid_question(
+    index: HybridIndex,
+    embedder: Embedder,
+    item: EvalQuestion,
+    *,
+    k: int = 5,
+    rerank: bool = False,
+) -> QuestionTrace:
+    started = time.perf_counter()
+    result = answer_question(index, item.question, embedder, k=k, rerank=rerank)
+    latency_ms = (time.perf_counter() - started) * 1000.0
+    retrieved = _unique_doc_ids([hit.chunk.doc_id for hit in result.hits])
+    cited = [citation.doc_id for citation in result.citations]
+    hit_text = {hit.chunk.chunk_id: hit.chunk.text for hit in result.hits}
+    grounded = True
+    if result.citations:
+        grounded = all(
+            snippet_is_grounded(citation.snippet, hit_text.get(citation.chunk_id, ""))
+            for citation in result.citations
+        )
+    gold = set(item.gold_doc_ids)
+    answerable = item.answerable
+    return QuestionTrace(
+        id=item.id,
+        split=item.split,
+        question=item.question,
+        gold_doc_ids=list(item.gold_doc_ids),
+        retrieved_doc_ids=retrieved,
+        cited_doc_ids=cited,
+        recall_at_k=recall_at_k(retrieved, gold, k) if answerable else None,
+        mrr=mrr_score(retrieved, gold) if answerable else None,
+        citation_hit=citation_hit(cited, gold) if answerable else None,
+        abstained=result.abstained,
+        coverage=result.coverage,
+        grounded=grounded if not result.abstained else True,
+        latency_ms=latency_ms,
+        mode="hybrid",
+        k=k,
+    )
+
+
+def faithfulness_rate(traces: list[QuestionTrace]) -> float:
+    answered = [trace for trace in traces if not trace.abstained]
+    if not answered:
+        return 1.0
+    return sum(1.0 for trace in answered if trace.grounded) / len(answered)
+
+
+def build_eval_report(
+    index: HybridIndex,
+    embedder: Embedder,
+    questions: list[EvalQuestion] | None = None,
+    *,
+    k: int = 5,
+    rerank: bool = False,
+) -> dict[str, object]:
+    questions = questions or load_questions()
+    rows = run_eval(index, embedder, questions, k=k, rerank=rerank)
+    split_rows = []
+    for split in ("handbook", "paraphrase"):
+        if questions_for_split(questions, split):
+            split_rows.append(
+                evaluate_retriever(
+                    index,
+                    embedder,
+                    questions,
+                    mode="hybrid",
+                    k=k,
+                    rerank=rerank,
+                    split=split,
+                )
+            )
+    abstain = evaluate_abstain(index, embedder, questions, k=k, rerank=rerank)
+    traces = [
+        trace_hybrid_question(index, embedder, item, k=k, rerank=rerank) for item in questions
+    ]
+    return {
+        "encoder": embedder.name,
+        "k": k,
+        "rerank": rerank,
+        "metrics": [asdict(row) for row in rows],
+        "splits": [asdict(row) for row in split_rows],
+        "abstain": asdict(abstain),
+        "faithfulness": faithfulness_rate(traces),
+        "traces": [asdict(trace) for trace in traces],
+    }
+
+
+def write_eval_report(report: dict[str, object], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
+def format_eval_table(
+    rows: list[MetricRow],
+    abstain: AbstainRow | None = None,
+    *,
+    splits: list[MetricRow] | None = None,
+    faithfulness: float | None = None,
+) -> str:
     header = f"{'mode':<10} {'encoder':<42} {'k':>3} {'R@k':>7} {'MRR':>7} {'cite':>7}"
     lines = [header, "-" * len(header)]
     for row in rows:
@@ -214,6 +342,15 @@ def format_eval_table(rows: list[MetricRow], abstain: AbstainRow | None = None) 
         )
     if rows:
         lines.append(f"answerable questions: {rows[0].n}")
+    if splits:
+        for row in splits:
+            cite = "  n/a " if row.citation_hit_rate is None else f"{row.citation_hit_rate:7.3f}"
+            lines.append(
+                f"{row.split:<10} {row.encoder:<42} {row.k:3d} "
+                f"{row.recall_at_k:7.3f} {row.mrr:7.3f} {cite}"
+            )
+    if faithfulness is not None:
+        lines.append(f"faithfulness: {faithfulness:.3f}")
     if abstain is not None:
         lines.append(
             "abstain: "
