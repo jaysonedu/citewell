@@ -89,6 +89,8 @@ Hashing embedder (offline, labeled as such):
 | dense | hashing-v1 | 0.895 | 0.785 | n/a |
 | hybrid | hashing-v1 | 0.974 | 0.819 | 0.974 |
 
+Hybrid split rows, hashing: handbook Recall@5 0.964 / MRR 0.905 (`n = 28`); paraphrase Recall@5 1.000 / MRR 0.578 (`n = 10`). Faithfulness 1.000.
+
 Abstain, hashing: accuracy 1.000, unanswerable abstain rate 1.000, answerable answer rate 1.000 (`n_answerable = 38`, `n_unanswerable = 6`).
 
 MiniLM, CPU, after `pip install -e ".[ml]"`:
@@ -108,6 +110,8 @@ python -m citewell eval --embedder hash
 python -m citewell ingest --embedder minilm
 python -m citewell eval --embedder minilm
 ```
+
+`citewell eval` also reports handbook and paraphrase hybrid rows, a faithfulness rate for quoted snippets, and abstain accuracy. `citewell eval --json report.json` writes per-question traces.
 
 These numbers come from a real run of the expanded eval split. They are a smoke test of the loop, not a claim about open-domain RAG.
 

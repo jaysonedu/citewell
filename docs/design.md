@@ -41,3 +41,5 @@ Each quoted sentence must appear in the cited chunk. The answer lead names the s
 `data/eval/questions.json` stores questions with gold document ids. Recall@k is 1 if any gold document appears in the top `k` unique retrieved documents. MRR uses the rank of the first gold document and is 0 on a miss. Citation hit rate is 1 if any returned citation names a gold document. The eval command reports BM25-only, dense-only, and hybrid rows on the answerable split, and labels the encoder.
 
 The eval file also includes paraphrase questions that avoid handbook wording, plus unanswerable questions with empty gold ids. Answerable Recall@k and MRR are reported separately from abstain accuracy. Abstain accuracy counts a correct answer on an answerable question and a correct abstain on an unanswerable question.
+
+`citewell eval` also prints handbook and paraphrase hybrid rows, plus a faithfulness rate: the fraction of answered questions whose quoted sentences appear in the cited chunks. `--json PATH` writes per-question traces with retrieved document ids, citation ids, coverage, latency, and abstain state.
