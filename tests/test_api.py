@@ -10,6 +10,34 @@ from citewell.retrieve import ingest_and_index
 client = TestClient(app)
 
 
+def test_live_does_not_require_index() -> None:
+    response = client.get("/live")
+    assert response.status_code == 200
+    assert response.json()["status"] == "live"
+    assert response.headers["X-Request-Id"]
+
+
+def test_ready_and_config_follow_persisted_encoder() -> None:
+    ready = client.get("/ready")
+    assert ready.status_code == 200
+    payload = ready.json()
+    assert payload["status"] == "ready"
+    assert payload["aligned"] is True
+    assert payload["encoder"] == payload["index_encoder"]
+    config = client.get("/config")
+    assert config.status_code == 200
+    body = config.json()
+    assert body["encoder"] == body["index_encoder"]
+    assert body["modes"] == ["bm25", "dense", "hybrid"]
+    assert body["question_max_length"] == 500
+    assert body["abstain_coverage"] == 0.34
+
+
+def test_ask_rejects_overlong_question() -> None:
+    response = client.post("/ask", json={"question": "overlap " * 80, "k": 3})
+    assert response.status_code == 422
+
+
 def test_health_reports_loaded_index() -> None:
     response = client.get("/health")
     assert response.status_code == 200

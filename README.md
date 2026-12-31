@@ -119,7 +119,10 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 
 | method | path | purpose |
 | --- | --- | --- |
+| `GET` | `/live` | Process liveness. Does not load the index |
+| `GET` | `/ready` | Readiness: index loaded, query encoder aligned with the persisted index, corpus not stale |
 | `GET` | `/health` | Index status, query encoder, persisted index encoder, and corpus fingerprint |
+| `GET` | `/config` | Retrieval modes, `k` bounds, abstain threshold, and active encoder |
 | `GET` | `/docs-index` | Handbook titles and document ids |
 | `GET` | `/catalog` | Document hashes, chunk counts, excerpts, and whether the index is stale |
 | `GET` | `/documents/{doc_id}` | Full source note for reading-room preview |
@@ -181,7 +184,7 @@ citewell/
   docker-compose.yml
 ```
 
-Corpus commands: `catalog` lists notes with hashes and chunk counts, `show DOC_ID` prints one note, and `validate` checks front matter, ids, and bodies.
+Corpus commands: `catalog` lists notes with hashes and chunk counts, `show DOC_ID` prints one note, and `validate` checks front matter, ids, and bodies. `status` reports whether the index is stale and whether the query encoder matches the persisted index.
 
 ## License
 
