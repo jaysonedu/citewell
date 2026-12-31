@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from citewell.diversity import DEFAULT_MAX_PER_DOC, diversify_hits
 from citewell.embeddings import Embedder, get_embedder
 from citewell.fusion import reciprocal_rank_fusion
 from citewell.index import HybridIndex, build_index, load_index, save_index
@@ -153,9 +154,21 @@ def _debug_maps(
     )
 
 
-def search_bm25(index: HybridIndex, query: str, k: int = 5) -> list[Hit]:
-    ranked = _positive_bm25_pool(bm25_ranking(index, query), k)
-    return _hits_from_ids(index, ranked, "bm25", k)
+def _candidate_limit(k: int, pool: int | None) -> int:
+    return pool or max(k * 4, 12)
+
+
+def search_bm25(
+    index: HybridIndex,
+    query: str,
+    k: int = 5,
+    *,
+    max_per_doc: int = DEFAULT_MAX_PER_DOC,
+) -> list[Hit]:
+    fetch = _candidate_limit(k, None)
+    ranked = _positive_bm25_pool(bm25_ranking(index, query), fetch)
+    hits = _hits_from_ids(index, ranked, "bm25", fetch)
+    return diversify_hits(hits, k, max_per_doc=max_per_doc)
 
 
 def search_dense(
@@ -163,9 +176,13 @@ def search_dense(
     query: str,
     embedder: Embedder,
     k: int = 5,
+    *,
+    max_per_doc: int = DEFAULT_MAX_PER_DOC,
 ) -> list[Hit]:
-    ranked = dense_ranking(index, query, embedder)
-    return _hits_from_ids(index, ranked, "dense", k)
+    fetch = _candidate_limit(k, None)
+    ranked = dense_ranking(index, query, embedder)[:fetch]
+    hits = _hits_from_ids(index, ranked, "dense", fetch)
+    return diversify_hits(hits, k, max_per_doc=max_per_doc)
 
 
 def search_hybrid(
@@ -177,6 +194,7 @@ def search_hybrid(
     pool: int | None = None,
     rrf_k: int = 60,
     rerank: bool = False,
+    max_per_doc: int = DEFAULT_MAX_PER_DOC,
 ) -> list[Hit]:
     return search(
         index,
@@ -187,6 +205,7 @@ def search_hybrid(
         pool=pool,
         rrf_k=rrf_k,
         rerank=rerank,
+        max_per_doc=max_per_doc,
     )
 
 
@@ -200,23 +219,28 @@ def search(
     pool: int | None = None,
     rrf_k: int = 60,
     rerank: bool = False,
+    max_per_doc: int = DEFAULT_MAX_PER_DOC,
 ) -> list[Hit]:
     if not query.strip():
         raise ValueError("Question is empty")
     mode = normalize_mode(mode)
     if k < 1:
         raise ValueError("k must be >= 1")
-    pool = pool or max(k * 4, 12)
+    if max_per_doc < 1:
+        raise ValueError("max_per_doc must be >= 1")
+    pool = _candidate_limit(k, pool)
     bm25_full, dense_full, bm25_map, dense_map, rrf_map = _debug_maps(
         index, query, embedder, pool=pool, rrf_k=rrf_k
     )
     debug = {"bm25_map": bm25_map, "dense_map": dense_map, "rrf_map": rrf_map}
 
     if mode == "bm25":
-        ordered = _positive_bm25_pool(bm25_full, k)
-        return _hits_from_ids(index, ordered, "bm25", k, **debug)
+        ordered = _positive_bm25_pool(bm25_full, pool)
+        hits = _hits_from_ids(index, ordered, "bm25", pool, **debug)
+        return diversify_hits(hits, k, max_per_doc=max_per_doc)
     if mode == "dense":
-        return _hits_from_ids(index, dense_full, "dense", k, **debug)
+        hits = _hits_from_ids(index, dense_full, "dense", pool, **debug)
+        return diversify_hits(hits, k, max_per_doc=max_per_doc)
 
     fused_ids = list(rrf_map.items())
     lookup = index.chunk_by_id()
@@ -229,7 +253,8 @@ def search(
     else:
         ordered = fused_ids
         source = "hybrid"
-    return _hits_from_ids(index, ordered, source, k, **debug)
+    hits = _hits_from_ids(index, ordered, source, pool, **debug)
+    return diversify_hits(hits, k, max_per_doc=max_per_doc)
 
 
 def hit_debug_dict(hit: Hit) -> dict[str, object]:
