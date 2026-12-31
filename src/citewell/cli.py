@@ -1,12 +1,14 @@
-"""Command line: ingest, ask, eval, serve."""
+"""Command line: ingest, catalog, ask, eval, serve."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from citewell.answer import answer_question
+from citewell.catalog import build_catalog, document_payload, get_document, validate_corpus
 from citewell.citations import format_citations
 from citewell.embeddings import HASH_ENCODER_NAME, get_embedder, resolve_embedder
 from citewell.evaluate import evaluate_abstain, format_eval_table, load_questions, run_eval
@@ -130,6 +132,51 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_catalog(args: argparse.Namespace) -> int:
+    catalog = build_catalog(args.corpus, args.index)
+    if args.json:
+        print(json.dumps(catalog, indent=2))
+        return 0
+    stale = "stale" if catalog["stale"] else "current"
+    print(
+        f"{catalog['document_count']} documents · fingerprint {catalog['corpus_fingerprint'][:12]} "
+        f"· index {stale}"
+    )
+    for item in catalog["documents"]:
+        chunks = item["chunk_count"] if item["chunk_count"] is not None else "?"
+        print(
+            f"{item['doc_id']:<18} {item['title']}  "
+            f"({item['words']} words, {chunks} chunks)"
+        )
+    return 0
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    document = get_document(args.doc_id, args.corpus)
+    payload = document_payload(document)
+    if args.json:
+        print(json.dumps(payload, indent=2))
+        return 0
+    print(f"{payload['title']} ({payload['doc_id']})")
+    print(f"{payload['path']} · {payload['words']} words · {payload['sha256'][:12]}")
+    print()
+    print(payload["text"])
+    return 0
+
+
+def cmd_validate(args: argparse.Namespace) -> int:
+    report = validate_corpus(args.corpus)
+    if args.json:
+        print(json.dumps(report, indent=2))
+    elif report["ok"]:
+        print(f"Corpus ok: {report['document_count']} documents.")
+    else:
+        print("Corpus validation failed:")
+        for issue in report["issues"]:
+            print(f"- {issue}")
+    return 0 if report["ok"] else 1
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
@@ -158,6 +205,23 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--size", type=int, default=120)
     ingest.add_argument("--overlap", type=int, default=30)
     ingest.set_defaults(func=cmd_ingest)
+
+    catalog = sub.add_parser("catalog", help="List corpus documents, hashes, and chunk counts")
+    catalog.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    catalog.add_argument("--index", type=Path, default=default_index_dir())
+    catalog.add_argument("--json", action="store_true")
+    catalog.set_defaults(func=cmd_catalog)
+
+    show = sub.add_parser("show", help="Print one corpus document by id")
+    show.add_argument("doc_id")
+    show.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    show.add_argument("--json", action="store_true")
+    show.set_defaults(func=cmd_show)
+
+    validate = sub.add_parser("validate", help="Check corpus front matter, ids, and bodies")
+    validate.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    validate.add_argument("--json", action="store_true")
+    validate.set_defaults(func=cmd_validate)
 
     ask = sub.add_parser("ask", help="Answer a question with citations")
     _add_shared(ask)
