@@ -8,6 +8,7 @@ from citewell.abstain import ABSTAIN_MESSAGE, content_coverage, should_abstain
 from citewell.citations import citation_from_hit
 from citewell.diversity import DEFAULT_MAX_PER_DOC
 from citewell.embeddings import Embedder
+from citewell.grounding import group_sources, snippet_is_grounded, unique_passages
 from citewell.index import HybridIndex
 from citewell.models import Citation, Hit
 from citewell.retrieve import hit_debug_dict, normalize_mode, search
@@ -32,6 +33,8 @@ class AnswerResult:
         abstained: bool = False,
         coverage: float = 0.0,
         abstain_reason: str | None = None,
+        sources: list[dict[str, object]] | None = None,
+        grounded: bool = True,
     ) -> None:
         self.question = question
         self.answer = answer
@@ -45,6 +48,8 @@ class AnswerResult:
         self.abstained = abstained
         self.coverage = coverage
         self.abstain_reason = abstain_reason
+        self.sources = sources or []
+        self.grounded = grounded
 
     def to_dict(self) -> dict[str, object]:
         hit_by_id = {hit.chunk.chunk_id: hit for hit in self.hits}
@@ -82,6 +87,8 @@ class AnswerResult:
             "abstained": self.abstained,
             "coverage": self.coverage,
             "abstain_reason": self.abstain_reason,
+            "sources": self.sources,
+            "grounded": self.grounded,
         }
 
 
@@ -159,16 +166,28 @@ def answer_question(
         )
 
     citations: list[Citation] = []
+    hit_text = {hit.chunk.chunk_id: hit.chunk.text for hit in hits}
     for hit in hits:
         snippet = supporting_snippet(hit.chunk.text, question)
+        if not snippet_is_grounded(snippet, hit.chunk.text):
+            snippet = hit.chunk.text[:280].strip()
         citations.append(citation_from_hit(hit, snippet))
 
     if not citations:
         raise RuntimeError("Answer generation dropped citations")
-    lines = [
-        "The handbook notes support this answer. Quoted passages:",
-    ]
-    for index, citation in enumerate(citations[:3], start=1):
+    grounded = all(
+        snippet_is_grounded(citation.snippet, hit_text[citation.chunk_id])
+        for citation in citations
+    )
+    if not grounded:
+        raise RuntimeError("Answer quoted a sentence that is not in the cited chunk")
+
+    passages = unique_passages(citations)
+    sources = group_sources(citations)
+    titles = [str(source["title"]) for source in sources]
+    lead = "Supported by " + "; ".join(titles) + ". Quoted passages:"
+    lines = [lead]
+    for index, citation in enumerate(passages[:3], start=1):
         lines.append(f"{index}. {citation.snippet}")
     return AnswerResult(
         question=question,
@@ -183,4 +202,6 @@ def answer_question(
         abstained=False,
         coverage=coverage,
         abstain_reason=None,
+        sources=sources,
+        grounded=True,
     )
