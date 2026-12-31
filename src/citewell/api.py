@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import os
+import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from citewell.abstain import MIN_CONTENT_COVERAGE
 from citewell.answer import answer_question
 from citewell.catalog import build_catalog, document_payload, get_document, index_is_stale
 from citewell.corpus import load_corpus
@@ -24,7 +26,13 @@ from citewell.embeddings import (
 from citewell.index import HybridIndex, load_index
 from citewell.paths import default_corpus_dir, default_index_dir
 from citewell.rerank import rerank_available
-from citewell.retrieve import hit_debug_dict, ingest_and_index, normalize_mode, search
+from citewell.retrieve import (
+    RETRIEVAL_MODES,
+    hit_debug_dict,
+    ingest_and_index,
+    normalize_mode,
+    search,
+)
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
@@ -39,11 +47,20 @@ _embedder = None
 
 
 class AskRequest(BaseModel):
-    question: str = Field(min_length=1)
+    question: str = Field(min_length=1, max_length=500)
     k: int = Field(default=4, ge=1, le=12)
     mode: str = "hybrid"
     rerank: bool = False
     max_per_doc: int = Field(default=2, ge=1, le=12)
+
+
+@app.middleware("http")
+async def attach_request_id(request: Request, call_next):
+    request_id = request.headers.get("X-Request-Id") or uuid.uuid4().hex
+    request.state.request_id = request_id
+    response: Response = await call_next(request)
+    response.headers["X-Request-Id"] = request_id
+    return response
 
 
 def reset_runtime() -> None:
@@ -106,6 +123,54 @@ def get_runtime() -> tuple[HybridIndex, object]:
             f"Index encoder is {_index.encoder_name}, but query encoder is {_embedder.name}"
         )
     return _index, _embedder
+
+
+@app.get("/live")
+def live() -> dict[str, object]:
+    return {"status": "live"}
+
+
+@app.get("/ready")
+def ready() -> JSONResponse:
+    try:
+        index, embedder = get_runtime()
+        catalog = build_catalog(default_corpus_dir(), default_index_dir())
+        aligned = index.encoder_name == getattr(embedder, "name", None)
+        stale = bool(catalog["stale"])
+        payload = {
+            "status": "ready" if aligned and not stale else "not_ready",
+            "index_loaded": True,
+            "encoder": embedder.name,
+            "index_encoder": index.encoder_name,
+            "aligned": aligned,
+            "stale": stale,
+            "chunks": len(index.chunks),
+        }
+        code = 200 if aligned and not stale else 503
+        return JSONResponse(payload, status_code=code)
+    except Exception as exc:
+        return JSONResponse(
+            {"status": "not_ready", "index_loaded": False, "detail": str(exc)},
+            status_code=503,
+        )
+
+
+@app.get("/config")
+def config() -> dict[str, object]:
+    index, embedder = get_runtime()
+    return {
+        "encoder": embedder.name,
+        "index_encoder": index.encoder_name,
+        "embedder_env": os.environ.get("CITEWELL_EMBEDDER", "auto"),
+        "modes": list(RETRIEVAL_MODES),
+        "k": {"default": 4, "min": 1, "max": 12},
+        "max_per_doc": {"default": 2, "min": 1, "max": 12},
+        "question_max_length": 500,
+        "abstain_coverage": MIN_CONTENT_COVERAGE,
+        "chunk_size": index.chunk_size,
+        "chunk_overlap": index.chunk_overlap,
+        "rerank_available": rerank_available(),
+    }
 
 
 @app.get("/health")
@@ -193,7 +258,7 @@ def _run_search(
 
 @app.get("/search")
 def search_endpoint(
-    q: str = Query(min_length=1),
+    q: str = Query(min_length=1, max_length=500),
     k: int = Query(default=5, ge=1, le=12),
     mode: str = Query(default="hybrid"),
     rerank: bool = Query(default=False),
