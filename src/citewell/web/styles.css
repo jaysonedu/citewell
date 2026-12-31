@@ -405,6 +405,12 @@ button:disabled {
   text-decoration: underline;
 }
 
+.export-actions {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
 .saved,
 .holdings {
   margin-top: 28px;

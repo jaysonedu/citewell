@@ -14,6 +14,8 @@ Serving splits liveness from readiness. `/live` only proves the process is up. `
 
 The reading room loads holdings from `/catalog`, opens a source note from `/documents/{doc_id}`, and lists retrieval hits with BM25, dense, and fused scores. Citation cards and inspector rows jump to the same reader. Recent lookups stay in session storage so a reviewer can replay a question without retyping it. Saved queries are stored in `.citewell/saved-queries.json` and exposed by `GET /saved-queries`, `POST /saved-queries`, `DELETE /saved-queries/{query_id}`, and `citewell saved`. Saving the same question, mode, and `k` returns the existing record.
 
+Citation export turns an answer payload into markdown, JSON, or plain text. `POST /export` and `citewell export` rerun the lookup, then write the question, answer, and quoted citations. An abstain export says that no citations were returned.
+
 ## Sparse and dense indexes
 
 BM25 uses `k1 = 1.5` and `b = 0.75`. Tokenization lowercases, keeps alphanumeric tokens of length at least two, and does not stem. Dense vectors are L2-normalized and scored with a NumPy dot product. The default encoder is `sentence-transformers/all-MiniLM-L6-v2`. Tests and offline CI use a signed hashing embedder with the same interface. The index records the encoder name so a MiniLM matrix cannot be queried with hashing vectors.

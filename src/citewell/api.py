@@ -25,6 +25,7 @@ from citewell.embeddings import (
     get_embedder,
     resolve_embedder,
 )
+from citewell.export import export_answer
 from citewell.index import HybridIndex, load_index
 from citewell.paths import default_corpus_dir, default_index_dir, default_saved_queries_path
 from citewell.rerank import rerank_available
@@ -55,6 +56,10 @@ class AskRequest(BaseModel):
     mode: str = "hybrid"
     rerank: bool = False
     max_per_doc: int = Field(default=2, ge=1, le=12)
+
+
+class ExportRequest(AskRequest):
+    format: str = "markdown"
 
 
 class SavedQueryRequest(BaseModel):
@@ -344,6 +349,17 @@ def ask(payload: AskRequest) -> dict[str, object]:
         retrieval["index_encoder"] = body["index_encoder"]
         retrieval["aligned"] = body["aligned"]
     return body
+
+
+@app.post("/export")
+def export_citations(payload: ExportRequest) -> dict[str, object]:
+    answer = ask(payload)
+    try:
+        exported = export_answer(answer, payload.format)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    exported["abstained"] = bool(answer.get("abstained"))
+    return exported
 
 
 @app.get("/")

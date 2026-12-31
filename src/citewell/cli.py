@@ -30,6 +30,7 @@ from citewell.evaluate import (
     load_questions,
     write_eval_report,
 )
+from citewell.export import export_answer
 from citewell.index import load_index
 from citewell.models import Hit
 from citewell.paths import (
@@ -258,6 +259,29 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0 if aligned and not stale else 1
 
 
+def cmd_export(args: argparse.Namespace) -> int:
+    embedder = _resolve(args.embedder)
+    index = load_index(args.index)
+    result = answer_question(
+        index,
+        args.question,
+        embedder,
+        k=args.k,
+        mode=args.mode,
+        rerank=args.rerank,
+        max_per_doc=args.max_per_doc,
+    )
+    payload = result.to_dict()
+    payload["question"] = args.question
+    exported = export_answer(payload, args.format)
+    if args.output:
+        args.output.write_text(exported["content"], encoding="utf-8")
+        print(f"wrote {args.output}")
+    else:
+        print(exported["content"], end="")
+    return 0
+
+
 def cmd_saved(args: argparse.Namespace) -> int:
     path = args.saved
     if args.saved_command == "list":
@@ -356,6 +380,17 @@ def build_parser() -> argparse.ArgumentParser:
     _add_shared(status)
     status.add_argument("--corpus", type=Path, default=default_corpus_dir())
     status.set_defaults(func=cmd_status)
+
+    export = sub.add_parser("export", help="Export an answer and its citations")
+    _add_shared(export)
+    export.add_argument("question")
+    export.add_argument("--format", choices=["markdown", "json", "text"], default="markdown")
+    export.add_argument("--output", type=Path)
+    export.add_argument("--k", type=int, default=4)
+    export.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
+    export.add_argument("--rerank", action="store_true")
+    export.add_argument("--max-per-doc", type=int, default=2)
+    export.set_defaults(func=cmd_export)
 
     saved = sub.add_parser("saved", help="List, save, or delete reading-room queries")
     saved_sub = saved.add_subparsers(dest="saved_command", required=True)
