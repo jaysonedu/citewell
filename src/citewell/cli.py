@@ -38,9 +38,11 @@ from citewell.paths import (
     default_eval_path,
     default_index_dir,
     default_saved_queries_path,
+    default_settings_path,
 )
 from citewell.retrieve import ingest_and_index
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
+from citewell.settings import load_settings, save_settings
 from citewell.upload import upload_document
 
 
@@ -260,6 +262,29 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0 if aligned and not stale else 1
 
 
+def cmd_settings(args: argparse.Namespace) -> int:
+    path = args.settings
+    current = load_settings(path)
+    updates = {
+        "k": args.k if args.k is not None else current["k"],
+        "mode": args.mode if args.mode is not None else current["mode"],
+        "max_per_doc": args.max_per_doc if args.max_per_doc is not None else current["max_per_doc"],
+        "rerank": current["rerank"] if args.rerank is None else args.rerank,
+    }
+    changed = any(
+        value is not None for value in (args.k, args.mode, args.max_per_doc, args.rerank)
+    )
+    settings = save_settings(updates, path) if changed else current
+    if args.json:
+        print(json.dumps(settings, indent=2))
+        return 0
+    print(f"k: {settings['k']}")
+    print(f"mode: {settings['mode']}")
+    print(f"max_per_doc: {settings['max_per_doc']}")
+    print(f"rerank: {str(settings['rerank']).lower()}")
+    return 0
+
+
 def cmd_upload(args: argparse.Namespace) -> int:
     text = args.path.read_text(encoding="utf-8")
     embedder = _resolve(args.embedder)
@@ -360,6 +385,15 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--size", type=int, default=120)
     ingest.add_argument("--overlap", type=int, default=30)
     ingest.set_defaults(func=cmd_ingest)
+
+    settings = sub.add_parser("settings", help="Show or update reading-room defaults")
+    settings.add_argument("--settings", type=Path, default=default_settings_path())
+    settings.add_argument("--k", type=int)
+    settings.add_argument("--mode", choices=["bm25", "dense", "hybrid"])
+    settings.add_argument("--max-per-doc", type=int)
+    settings.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None)
+    settings.add_argument("--json", action="store_true")
+    settings.set_defaults(func=cmd_settings)
 
     upload = sub.add_parser("upload", help="Add a markdown note and rebuild the index")
     _add_shared(upload)

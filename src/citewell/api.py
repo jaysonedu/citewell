@@ -27,7 +27,12 @@ from citewell.embeddings import (
 )
 from citewell.export import export_answer
 from citewell.index import HybridIndex, load_index
-from citewell.paths import default_corpus_dir, default_index_dir, default_saved_queries_path
+from citewell.paths import (
+    default_corpus_dir,
+    default_index_dir,
+    default_saved_queries_path,
+    default_settings_path,
+)
 from citewell.rerank import rerank_available
 from citewell.retrieve import (
     RETRIEVAL_MODES,
@@ -37,6 +42,7 @@ from citewell.retrieve import (
     search,
 )
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
+from citewell.settings import load_settings, save_settings
 from citewell.upload import upload_document
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -57,6 +63,13 @@ class AskRequest(BaseModel):
     mode: str = "hybrid"
     rerank: bool = False
     max_per_doc: int = Field(default=2, ge=1, le=12)
+
+
+class SettingsRequest(BaseModel):
+    k: int = Field(default=4, ge=1, le=12)
+    mode: str = "hybrid"
+    max_per_doc: int = Field(default=2, ge=1, le=12)
+    rerank: bool = False
 
 
 class UploadRequest(BaseModel):
@@ -235,6 +248,22 @@ def docs_index() -> dict[str, object]:
 @app.get("/catalog")
 def catalog() -> dict[str, object]:
     return build_catalog(default_corpus_dir(), default_index_dir())
+
+
+@app.get("/settings")
+def read_settings() -> dict[str, object]:
+    try:
+        return load_settings(default_settings_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.put("/settings")
+def update_settings(payload: SettingsRequest) -> dict[str, object]:
+    try:
+        return save_settings(payload.model_dump(), default_settings_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/saved-queries")

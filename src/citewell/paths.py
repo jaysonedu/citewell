@@ -35,3 +35,7 @@ def default_index_dir() -> Path:
 
 def default_saved_queries_path() -> Path:
     return repo_root() / ".citewell" / "saved-queries.json"
+
+
+def default_settings_path() -> Path:
+    return repo_root() / ".citewell" / "settings.json"

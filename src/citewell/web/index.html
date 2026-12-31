@@ -17,6 +17,30 @@
         reading room abstains.
       </p>
       <p id="runtime-meta" class="runtime-meta">Checking the index…</p>
+      <form id="settings-form" class="settings-form">
+        <h2>Settings</h2>
+        <label class="control">
+          <span>Default mode</span>
+          <select id="settings-mode" name="mode">
+            <option value="hybrid">Hybrid</option>
+            <option value="bm25">BM25</option>
+            <option value="dense">Dense</option>
+          </select>
+        </label>
+        <label class="control">
+          <span>Default k</span>
+          <input id="settings-k" name="k" type="number" min="1" max="12" value="4" />
+        </label>
+        <label class="control">
+          <span>Chunks per note</span>
+          <input id="settings-max-per-doc" name="max_per_doc" type="number" min="1" max="12" value="2" />
+        </label>
+        <label class="control checkbox">
+          <input id="settings-rerank" name="rerank" type="checkbox" />
+          <span>Rerank by default</span>
+        </label>
+        <button type="submit">Save settings</button>
+      </form>
     </header>
 
     <main class="room">

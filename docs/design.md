@@ -18,6 +18,8 @@ Citation export turns an answer payload into markdown, JSON, or plain text. `POS
 
 Document upload accepts a markdown note whose front matter includes a stable `id`. The filename must be a simple `*.md` name. citewell rejects a duplicate filename or document id unless `replace` is set, writes the note into the corpus directory, and rebuilds the hybrid index with the active query encoder. `POST /documents` and `citewell upload` share that path.
 
+Reading-room defaults live in `.citewell/settings.json`: retrieval mode, `k`, `max_per_doc`, and whether rerank starts checked. `GET /settings`, `PUT /settings`, and `citewell settings` read or replace that file. The reading room applies the saved defaults to the question form and sends `max_per_doc` with each lookup.
+
 ## Sparse and dense indexes
 
 BM25 uses `k1 = 1.5` and `b = 0.75`. Tokenization lowercases, keeps alphanumeric tokens of length at least two, and does not stem. Dense vectors are L2-normalized and scored with a NumPy dot product. The default encoder is `sentence-transformers/all-MiniLM-L6-v2`. Tests and offline CI use a signed hashing embedder with the same interface. The index records the encoder name so a MiniLM matrix cannot be queried with hashing vectors.

@@ -29,6 +29,12 @@ const exportJsonEl = document.getElementById("export-json");
 const uploadFormEl = document.getElementById("upload-form");
 const uploadFilenameEl = document.getElementById("upload-filename");
 const uploadTextEl = document.getElementById("upload-text");
+const settingsFormEl = document.getElementById("settings-form");
+const settingsModeEl = document.getElementById("settings-mode");
+const settingsKEl = document.getElementById("settings-k");
+const settingsMaxPerDocEl = document.getElementById("settings-max-per-doc");
+const settingsRerankEl = document.getElementById("settings-rerank");
+let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 
 const HISTORY_KEY = "citewell.history";
 const LOOKUP_HINT = "Enter looks up · Shift+Enter adds a line · BM25, dense, or hybrid";
@@ -322,6 +328,7 @@ function currentQuery() {
     k: Number(kEl.value),
     mode: modeEl.value,
     rerank: Boolean(rerankEl && rerankEl.checked),
+    max_per_doc: Number(readingSettings.max_per_doc || 2),
   };
 }
 
@@ -606,6 +613,59 @@ exportJsonEl.addEventListener("click", () => {
   downloadExport("json");
 });
 
+function applySettings(settings) {
+  readingSettings = {
+    k: Number(settings.k || 4),
+    mode: settings.mode || "hybrid",
+    max_per_doc: Number(settings.max_per_doc || 2),
+    rerank: Boolean(settings.rerank),
+  };
+  modeEl.value = readingSettings.mode;
+  kEl.value = String(readingSettings.k);
+  kValueEl.textContent = String(readingSettings.k);
+  if (rerankEl) {
+    rerankEl.checked = readingSettings.rerank;
+  }
+  settingsModeEl.value = readingSettings.mode;
+  settingsKEl.value = String(readingSettings.k);
+  settingsMaxPerDocEl.value = String(readingSettings.max_per_doc);
+  settingsRerankEl.checked = readingSettings.rerank;
+}
+
+async function loadSettings() {
+  try {
+    const response = await fetch("/settings");
+    if (!response.ok) {
+      throw new Error("Could not load settings.");
+    }
+    applySettings(await response.json());
+  } catch (error) {
+    setStatus(error.message, true);
+  }
+}
+
+settingsFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const response = await fetch("/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      mode: settingsModeEl.value,
+      k: Number(settingsKEl.value),
+      max_per_doc: Number(settingsMaxPerDocEl.value),
+      rerank: Boolean(settingsRerankEl.checked),
+    }),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    const detail = payload.detail || "Could not save settings.";
+    setStatus(typeof detail === "string" ? detail : "Could not save settings.", true);
+    return;
+  }
+  applySettings(payload);
+  setStatus("Settings saved.");
+});
+
 uploadFormEl.addEventListener("submit", async (event) => {
   event.preventDefault();
   const response = await fetch("/documents", {
@@ -715,3 +775,4 @@ renderHistory();
 loadHoldings();
 loadHealth();
 loadSavedQueries();
+loadSettings();
