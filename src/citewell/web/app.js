@@ -5,6 +5,12 @@ const statusEl = document.getElementById("status");
 const answerPanel = document.getElementById("answer-panel");
 const citationsEl = document.getElementById("citations");
 const holdingsEl = document.getElementById("holdings");
+const modeEl = document.getElementById("mode");
+const kEl = document.getElementById("k");
+const kValueEl = document.getElementById("k-value");
+const rerankEl = document.getElementById("rerank");
+const rerankControl = document.getElementById("rerank-control");
+const retrievalMetaEl = document.getElementById("retrieval-meta");
 
 function setStatus(message, isError = false) {
   if (!message) {
@@ -24,11 +30,38 @@ function renderEmptyAnswer() {
     <h2>Answer</h2>
     <p class="empty-copy">The reading room is quiet. Enter a question and the cited passages will appear here.</p>
   `;
+  retrievalMetaEl.hidden = true;
+  retrievalMetaEl.textContent = "";
 }
 
 function renderEmptyCitations() {
   citationsEl.classList.add("empty");
   citationsEl.innerHTML = `<p class="empty-copy">No cards yet. Sources are listed only after a lookup.</p>`;
+}
+
+function formatScore(value) {
+  return typeof value === "number" ? value.toFixed(4) : "n/a";
+}
+
+function formatRank(value) {
+  return typeof value === "number" ? String(value) : "n/a";
+}
+
+function scoreLine(item) {
+  return (
+    `fused ${formatScore(item.rrf_score)} · ` +
+    `BM25 #${formatRank(item.bm25_rank)} (${formatScore(item.bm25_score)}) · ` +
+    `dense #${formatRank(item.dense_rank)} (${formatScore(item.dense_score)})`
+  );
+}
+
+function renderRetrievalMeta(payload) {
+  const retrieval = payload.retrieval || payload;
+  const mode = retrieval.mode || "hybrid";
+  const k = retrieval.k || kEl.value;
+  const encoder = payload.encoder || retrieval.encoder || "";
+  retrievalMetaEl.hidden = false;
+  retrievalMetaEl.textContent = `Retrieval · mode ${mode} · k ${k} · encoder ${encoder}`;
 }
 
 function renderAnswer(payload) {
@@ -39,6 +72,7 @@ function renderAnswer(payload) {
     <p>${escapeHtml(payload.answer)}</p>
     <p class="hint">${escapeHtml(encoder)}</p>
   `;
+  renderRetrievalMeta(payload);
 }
 
 function renderCitations(citations) {
@@ -55,6 +89,7 @@ function renderCitations(citations) {
           <p class="card-meta">Card ${index + 1} · ${escapeHtml(citation.doc_id)}</p>
           <h3>${escapeHtml(citation.title)}</h3>
           <blockquote>“${escapeHtml(citation.snippet)}”</blockquote>
+          <p class="card-scores">${escapeHtml(scoreLine(citation))}</p>
         </article>
       `
     )
@@ -67,6 +102,15 @@ function escapeHtml(value) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function currentQuery() {
+  return {
+    question: questionEl.value.trim(),
+    k: Number(kEl.value),
+    mode: modeEl.value,
+    rerank: Boolean(rerankEl && rerankEl.checked),
+  };
 }
 
 async function loadHoldings() {
@@ -84,10 +128,29 @@ async function loadHoldings() {
   }
 }
 
+async function loadHealth() {
+  try {
+    const response = await fetch("/health");
+    if (!response.ok) {
+      return;
+    }
+    const payload = await response.json();
+    if (payload.rerank_available) {
+      rerankControl.hidden = false;
+    }
+  } catch (_error) {
+    rerankControl.hidden = true;
+  }
+}
+
+kEl.addEventListener("input", () => {
+  kValueEl.textContent = kEl.value;
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const question = questionEl.value.trim();
-  if (!question) {
+  const query = currentQuery();
+  if (!query.question) {
     setStatus("Write a question before looking it up.", true);
     renderEmptyAnswer();
     renderEmptyCitations();
@@ -100,7 +163,7 @@ form.addEventListener("submit", async (event) => {
     const response = await fetch("/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, k: 4 }),
+      body: JSON.stringify(query),
     });
     const payload = await response.json();
     if (!response.ok) {
@@ -118,6 +181,7 @@ form.addEventListener("submit", async (event) => {
       <p class="empty-copy">The lookup did not complete. Check that the index is loaded, then try again.</p>
     `;
     renderEmptyCitations();
+    retrievalMetaEl.hidden = true;
   } finally {
     button.disabled = false;
   }
@@ -126,3 +190,4 @@ form.addEventListener("submit", async (event) => {
 renderEmptyAnswer();
 renderEmptyCitations();
 loadHoldings();
+loadHealth();
