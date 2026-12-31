@@ -1,0 +1,149 @@
+"""Command line: ingest, ask, eval, serve."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from citewell.answer import answer_question
+from citewell.citations import format_citations
+from citewell.embeddings import HASH_ENCODER_NAME, get_embedder, resolve_embedder
+from citewell.evaluate import format_eval_table, load_questions, run_eval
+from citewell.index import load_index
+from citewell.paths import default_corpus_dir, default_eval_path, default_index_dir
+from citewell.retrieve import ingest_and_index
+
+
+def _add_shared(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--index", type=Path, default=default_index_dir())
+    parser.add_argument(
+        "--embedder",
+        choices=["auto", "hash", "minilm"],
+        default="auto",
+        help="auto uses MiniLM when installed, otherwise the hashing embedder",
+    )
+
+
+def _resolve(name: str):
+    if name == "auto":
+        embedder = resolve_embedder(prefer_minilm=True)
+        if embedder.name == HASH_ENCODER_NAME:
+            print(
+                "MiniLM is unavailable; using the hashing embedder. "
+                'Install ".[ml]" for dense MiniLM vectors.',
+                file=sys.stderr,
+            )
+        return embedder
+    return get_embedder(name)
+
+
+def cmd_ingest(args: argparse.Namespace) -> int:
+    embedder = _resolve(args.embedder)
+    index = ingest_and_index(
+        args.corpus,
+        args.index,
+        embedder=embedder,
+        size=args.size,
+        overlap=args.overlap,
+    )
+    print(
+        f"Indexed {len(index.chunks)} chunks from {args.corpus} "
+        f"with encoder {index.encoder_name}."
+    )
+    return 0
+
+
+def cmd_ask(args: argparse.Namespace) -> int:
+    embedder = _resolve(args.embedder)
+    index = load_index(args.index)
+    result = answer_question(
+        index,
+        args.question,
+        embedder,
+        k=args.k,
+        rerank=args.rerank,
+    )
+    print(result.answer)
+    print()
+    print("Citations")
+    print(format_citations(result.citations))
+    return 0
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    embedder = _resolve(args.embedder)
+    index = load_index(args.index)
+    rows = run_eval(
+        index,
+        embedder,
+        load_questions(args.questions),
+        k=args.k,
+        rerank=args.rerank,
+    )
+    print(format_eval_table(rows))
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+
+        from citewell.api import app
+    except ImportError:
+        print(
+            'Serving requires FastAPI. Install with: pip install -e ".[serve]"',
+            file=sys.stderr,
+        )
+        return 1
+    uvicorn.run(app, host=args.host, port=args.port)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="citewell",
+        description="Hybrid retrieval with citations.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    ingest = sub.add_parser("ingest", help="Chunk the corpus and build the hybrid index")
+    _add_shared(ingest)
+    ingest.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    ingest.add_argument("--size", type=int, default=120)
+    ingest.add_argument("--overlap", type=int, default=30)
+    ingest.set_defaults(func=cmd_ingest)
+
+    ask = sub.add_parser("ask", help="Answer a question with citations")
+    _add_shared(ask)
+    ask.add_argument("question")
+    ask.add_argument("--k", type=int, default=4)
+    ask.add_argument("--rerank", action="store_true")
+    ask.set_defaults(func=cmd_ask)
+
+    ev = sub.add_parser("eval", help="Report Recall@k, MRR, and citation hit rate")
+    _add_shared(ev)
+    ev.add_argument("--questions", type=Path, default=default_eval_path())
+    ev.add_argument("--k", type=int, default=5)
+    ev.add_argument("--rerank", action="store_true")
+    ev.set_defaults(func=cmd_eval)
+
+    serve = sub.add_parser("serve", help="Run the FastAPI server")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.set_defaults(func=cmd_serve)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.func(args))
+    except (FileNotFoundError, ValueError, ImportError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
