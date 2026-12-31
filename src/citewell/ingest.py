@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from citewell.chunking import chunk_corpus
-from citewell.corpus import load_corpus
+from citewell.corpus import corpus_fingerprint, document_digest, load_corpus
 from citewell.models import Chunk, Document
 from citewell.paths import default_corpus_dir, default_index_dir
 
@@ -42,16 +42,42 @@ def ingest_corpus(
     chunks = chunk_corpus(documents, size=size, overlap=overlap)
     index_dir.mkdir(parents=True, exist_ok=True)
     write_chunks(chunks, index_dir / "chunks.jsonl")
+    chunk_counts: dict[str, int] = {}
+    for chunk in chunks:
+        chunk_counts[chunk.doc_id] = chunk_counts.get(chunk.doc_id, 0) + 1
     manifest = {
         "corpus_dir": str(corpus_dir),
         "document_count": len(documents),
         "chunk_count": len(chunks),
         "chunk_size": size,
         "chunk_overlap": overlap,
-        "documents": [{"doc_id": doc.doc_id, "title": doc.title} for doc in documents],
+        "corpus_fingerprint": corpus_fingerprint(documents),
+        "documents": [
+            {
+                "doc_id": doc.doc_id,
+                "title": doc.title,
+                "path": Path(doc.path).name,
+                "sha256": document_digest(doc),
+                "chars": len(doc.text),
+                "words": len(doc.text.split()),
+                "chunk_count": chunk_counts.get(doc.doc_id, 0),
+            }
+            for doc in documents
+        ],
     }
     (index_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n",
         encoding="utf-8",
     )
     return documents, chunks
+
+
+def load_manifest(index_dir: Path | None = None) -> dict[str, object]:
+    index_dir = index_dir or default_index_dir()
+    path = index_dir / "manifest.json"
+    if not path.is_file():
+        raise FileNotFoundError(f"No ingest manifest in {index_dir}. Run ingest first.")
+    loaded = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(loaded, dict):
+        raise ValueError(f"Manifest is not an object: {path}")
+    return loaded

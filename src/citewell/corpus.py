@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import yaml
@@ -43,6 +44,18 @@ def load_document(path: Path) -> Document:
     if not body:
         raise ValueError(f"Document {path} has an empty body")
     return Document(doc_id=doc_id, title=title, path=str(path), text=body)
+
+
+def document_digest(document: Document) -> str:
+    """Stable content hash for a loaded document."""
+    payload = f"{document.doc_id}\n{document.title}\n{document.text}".encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
+def corpus_fingerprint(documents: list[Document]) -> str:
+    """Hash of document ids and content digests, in corpus order."""
+    joined = "\n".join(f"{doc.doc_id}:{document_digest(doc)}" for doc in documents)
+    return hashlib.sha256(joined.encode()).hexdigest()
 
 
 def load_corpus(corpus_dir: Path) -> list[Document]:
