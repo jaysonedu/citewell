@@ -18,6 +18,11 @@ class EvalQuestion:
     id: str
     question: str
     gold_doc_ids: list[str]
+    split: str = "handbook"
+
+    @property
+    def answerable(self) -> bool:
+        return self.split != "unanswerable" and bool(self.gold_doc_ids)
 
 
 @dataclass
@@ -29,22 +34,46 @@ class MetricRow:
     k: int
     n: int
     encoder: str
+    split: str = "answerable"
+
+
+@dataclass
+class AbstainRow:
+    accuracy: float
+    unanswerable_abstain_rate: float
+    answerable_answer_rate: float
+    n_unanswerable: int
+    n_answerable: int
+    encoder: str
+    k: int
 
 
 def load_questions(path: Path | None = None) -> list[EvalQuestion]:
     path = path or default_eval_path()
     raw = json.loads(path.read_text(encoding="utf-8"))
-    questions = [
-        EvalQuestion(
-            id=str(item["id"]),
-            question=str(item["question"]),
-            gold_doc_ids=[str(doc_id) for doc_id in item["gold_doc_ids"]],
+    questions = []
+    for item in raw:
+        gold = [str(doc_id) for doc_id in item.get("gold_doc_ids", [])]
+        split = str(item.get("split") or ("unanswerable" if not gold else "handbook"))
+        questions.append(
+            EvalQuestion(
+                id=str(item["id"]),
+                question=str(item["question"]),
+                gold_doc_ids=gold,
+                split=split,
+            )
         )
-        for item in raw
-    ]
     if not questions:
         raise ValueError(f"Eval set is empty: {path}")
     return questions
+
+
+def answerable_questions(questions: list[EvalQuestion]) -> list[EvalQuestion]:
+    return [item for item in questions if item.answerable]
+
+
+def unanswerable_questions(questions: list[EvalQuestion]) -> list[EvalQuestion]:
+    return [item for item in questions if not item.answerable]
 
 
 def first_gold_rank(doc_ids: list[str], gold: set[str]) -> int | None:
@@ -83,11 +112,15 @@ def evaluate_retriever(
     mode: str = "hybrid",
     k: int = 5,
     rerank: bool = False,
+    split: str = "answerable",
 ) -> MetricRow:
+    scored = answerable_questions(questions)
+    if not scored:
+        raise ValueError("No answerable questions to score")
     recalls: list[float] = []
     mrrs: list[float] = []
     cite_hits: list[float] = []
-    for item in questions:
+    for item in scored:
         gold = set(item.gold_doc_ids)
         if mode == "bm25":
             hits = search_bm25(index, item.question, k=k)
@@ -106,7 +139,7 @@ def evaluate_retriever(
         mrrs.append(mrr_score(doc_ids, gold))
         if mode == "hybrid":
             cite_hits.append(citation_hit(cited, gold))
-    n = len(questions)
+    n = len(scored)
     return MetricRow(
         name=mode,
         recall_at_k=sum(recalls) / n,
@@ -115,6 +148,42 @@ def evaluate_retriever(
         k=k,
         n=n,
         encoder=embedder.name if mode != "bm25" else "bm25",
+        split=split,
+    )
+
+
+def evaluate_abstain(
+    index: HybridIndex,
+    embedder: Embedder,
+    questions: list[EvalQuestion],
+    *,
+    k: int = 5,
+    rerank: bool = False,
+) -> AbstainRow:
+    answerable = answerable_questions(questions)
+    unanswerable = unanswerable_questions(questions)
+    answered_ok = 0
+    for item in answerable:
+        result = answer_question(index, item.question, embedder, k=k, rerank=rerank)
+        if not result.abstained:
+            answered_ok += 1
+    abstained_ok = 0
+    for item in unanswerable:
+        result = answer_question(index, item.question, embedder, k=k, rerank=rerank)
+        if result.abstained:
+            abstained_ok += 1
+    n_answerable = len(answerable)
+    n_unanswerable = len(unanswerable)
+    total = n_answerable + n_unanswerable
+    correct = answered_ok + abstained_ok
+    return AbstainRow(
+        accuracy=(correct / total) if total else 0.0,
+        unanswerable_abstain_rate=(abstained_ok / n_unanswerable) if n_unanswerable else 0.0,
+        answerable_answer_rate=(answered_ok / n_answerable) if n_answerable else 0.0,
+        n_unanswerable=n_unanswerable,
+        n_answerable=n_answerable,
+        encoder=embedder.name,
+        k=k,
     )
 
 
@@ -134,7 +203,7 @@ def run_eval(
     ]
 
 
-def format_eval_table(rows: list[MetricRow]) -> str:
+def format_eval_table(rows: list[MetricRow], abstain: AbstainRow | None = None) -> str:
     header = f"{'mode':<10} {'encoder':<42} {'k':>3} {'R@k':>7} {'MRR':>7} {'cite':>7}"
     lines = [header, "-" * len(header)]
     for row in rows:
@@ -143,5 +212,15 @@ def format_eval_table(rows: list[MetricRow]) -> str:
             f"{row.name:<10} {row.encoder:<42} {row.k:3d} "
             f"{row.recall_at_k:7.3f} {row.mrr:7.3f} {cite}"
         )
-    lines.append(f"questions: {rows[0].n}" if rows else "questions: 0")
+    if rows:
+        lines.append(f"answerable questions: {rows[0].n}")
+    if abstain is not None:
+        lines.append(
+            "abstain: "
+            f"accuracy={abstain.accuracy:.3f}  "
+            f"unanswerable_abstain={abstain.unanswerable_abstain_rate:.3f}  "
+            f"answerable_answer={abstain.answerable_answer_rate:.3f}  "
+            f"n_unanswerable={abstain.n_unanswerable}  "
+            f"n_answerable={abstain.n_answerable}"
+        )
     return "\n".join(lines)
