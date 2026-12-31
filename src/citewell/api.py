@@ -37,6 +37,7 @@ from citewell.retrieve import (
     search,
 )
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
+from citewell.upload import upload_document
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
@@ -56,6 +57,12 @@ class AskRequest(BaseModel):
     mode: str = "hybrid"
     rerank: bool = False
     max_per_doc: int = Field(default=2, ge=1, le=12)
+
+
+class UploadRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=1)
+    replace: bool = False
 
 
 class ExportRequest(AskRequest):
@@ -255,6 +262,26 @@ def remove_saved_query(query_id: str) -> dict[str, object]:
         return delete_saved_query(query_id, default_saved_queries_path())
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/documents")
+def create_document(payload: UploadRequest) -> dict[str, object]:
+    try:
+        _index, embedder = get_runtime()
+        result = upload_document(
+            default_corpus_dir(),
+            default_index_dir(),
+            filename=payload.filename,
+            text=payload.text,
+            embedder=embedder,
+            replace=payload.replace,
+        )
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    reset_runtime()
+    return result
 
 
 @app.get("/documents/{doc_id}")
