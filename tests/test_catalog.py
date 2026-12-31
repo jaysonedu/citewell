@@ -97,3 +97,7 @@ def test_cli_catalog_show_and_validate(tmp_path: Path, capsys) -> None:
     assert "chunk" in show_out.lower()
     assert main(["validate"]) == 0
     assert "Corpus ok" in capsys.readouterr().out
+    assert main(["status", "--index", str(tmp_path), "--embedder", "hash"]) == 0
+    status_out = capsys.readouterr().out
+    assert "aligned: true" in status_out
+    assert "stale: false" in status_out
