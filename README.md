@@ -128,6 +128,9 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 | `GET` | `/documents/{doc_id}` | Full source note for reading-room preview |
 | `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid", "max_per_doc": 2 }` → answer, citations, grouped sources, retrieval debug, or an abstain payload |
 | `GET` | `/search` | `q`, `k`, `mode`, `max_per_doc` → retrieval hits with BM25, dense, and RRF scores |
+| `GET` | `/saved-queries` | List queries saved from the reading room |
+| `POST` | `/saved-queries` | Save a question with mode, `k`, and `max_per_doc` |
+| `DELETE` | `/saved-queries/{query_id}` | Remove one saved query |
 | `GET` | `/` | Reading-room UI |
 
 ## Reading room
@@ -146,6 +149,7 @@ Controls:
 - clickable holdings and citations that open the source note
 - retrieval inspector with per-hit BM25, dense, and fused scores
 - recent lookups stored for the current browser session
+- saved queries that persist on disk and can be replayed or removed
 
 If content-term coverage of the retrieved passages is below `0.34`, the reading room abstains and does not present citation cards as support. Retrieval hits remain available in the API payload for inspection.
 
@@ -187,7 +191,7 @@ citewell/
   docker-compose.yml
 ```
 
-Corpus commands: `catalog` lists notes with hashes and chunk counts, `show DOC_ID` prints one note, and `validate` checks front matter, ids, and bodies. `status` reports whether the index is stale and whether the query encoder matches the persisted index.
+Corpus commands: `catalog` lists notes with hashes and chunk counts, `show DOC_ID` prints one note, and `validate` checks front matter, ids, and bodies. `status` reports whether the index is stale and whether the query encoder matches the persisted index. `saved list`, `saved add`, and `saved remove` keep named queries in `.citewell/saved-queries.json`.
 
 ## License
 

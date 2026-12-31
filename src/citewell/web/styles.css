@@ -405,8 +405,15 @@ button:disabled {
   text-decoration: underline;
 }
 
+.saved,
 .holdings {
   margin-top: 28px;
+}
+
+.saved li {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
 }
 
 .holdings input {
@@ -419,6 +426,7 @@ button:disabled {
   font: inherit;
 }
 
+.saved ol,
 .holdings ol {
   margin: 0;
   padding-left: 1.2rem;
