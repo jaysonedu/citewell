@@ -6,6 +6,7 @@ import re
 
 from citewell.abstain import ABSTAIN_MESSAGE, content_coverage, should_abstain
 from citewell.citations import citation_from_hit
+from citewell.diversity import DEFAULT_MAX_PER_DOC
 from citewell.embeddings import Embedder
 from citewell.index import HybridIndex
 from citewell.models import Citation, Hit
@@ -27,6 +28,7 @@ class AnswerResult:
         k: int = 4,
         encoder: str = "",
         rerank: bool = False,
+        max_per_doc: int = DEFAULT_MAX_PER_DOC,
         abstained: bool = False,
         coverage: float = 0.0,
         abstain_reason: str | None = None,
@@ -39,6 +41,7 @@ class AnswerResult:
         self.k = k
         self.encoder = encoder
         self.rerank = rerank
+        self.max_per_doc = max_per_doc
         self.abstained = abstained
         self.coverage = coverage
         self.abstain_reason = abstain_reason
@@ -73,6 +76,7 @@ class AnswerResult:
                 "k": self.k,
                 "encoder": self.encoder,
                 "rerank": self.rerank,
+                "max_per_doc": self.max_per_doc,
                 "hits": [hit_debug_dict(hit) for hit in self.hits],
             },
             "abstained": self.abstained,
@@ -119,13 +123,22 @@ def answer_question(
     k: int = 4,
     mode: str = "hybrid",
     rerank: bool = False,
+    max_per_doc: int = DEFAULT_MAX_PER_DOC,
 ) -> AnswerResult:
     question = question.strip()
     if not question:
         raise ValueError("Question is empty")
     mode = normalize_mode(mode)
 
-    hits = search(index, question, embedder, k=k, mode=mode, rerank=rerank)
+    hits = search(
+        index,
+        question,
+        embedder,
+        k=k,
+        mode=mode,
+        rerank=rerank,
+        max_per_doc=max_per_doc,
+    )
     encoder = getattr(embedder, "name", "")
     coverage = content_coverage(question, hits)
     if should_abstain(question, hits):
@@ -139,6 +152,7 @@ def answer_question(
             k=k,
             encoder=encoder,
             rerank=rerank,
+            max_per_doc=max_per_doc,
             abstained=True,
             coverage=coverage,
             abstain_reason=reason,
@@ -165,6 +179,7 @@ def answer_question(
         k=k,
         encoder=encoder,
         rerank=rerank,
+        max_per_doc=max_per_doc,
         abstained=False,
         coverage=coverage,
         abstain_reason=None,

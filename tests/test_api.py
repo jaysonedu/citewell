@@ -60,6 +60,7 @@ def test_ask_returns_answer_and_citations() -> None:
     assert first["chunk_id"]
     assert payload["retrieval"]["mode"] == "hybrid"
     assert payload["retrieval"]["k"] == 4
+    assert payload["retrieval"]["max_per_doc"] == 2
     assert payload["retrieval"]["encoder"]
     hit = payload["hits"][0]
     assert hit["bm25_rank"] >= 1

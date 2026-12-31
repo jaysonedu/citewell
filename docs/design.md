@@ -20,6 +20,8 @@ BM25 and dense retrieval each return a candidate pool. Reciprocal Rank Fusion sc
 
 Query-time inspection keeps the per-signal ranks and scores on every hit: BM25 rank and score, dense rank and cosine, and the fused RRF score. `/ask` and `/search` return those fields along with the retrieval mode, `k`, and encoder name so a reviewer can see why a chunk ranked where it did. Callers may also restrict retrieval to BM25-only or dense-only.
 
+After ranking, citewell diversifies the candidate pool. Each document may contribute at most `max_per_doc` chunks, default 2. Overlapping windows from the same note whose token Jaccard is at least 0.86 are treated as near-duplicates and deferred. If the cap would return fewer than `k` hits, deferred chunks backfill in rank order. This keeps one handbook note from occupying every citation card.
+
 ## Optional rerank
 
 If rerank is requested and `cross-encoder/ms-marco-MiniLM-L-6-v2` can be loaded, the hybrid pool is rescored jointly. If the model is missing, the hybrid order stands. Tests pass without the cross-encoder.
