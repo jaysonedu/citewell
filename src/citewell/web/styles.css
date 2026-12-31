@@ -49,6 +49,8 @@ body {
 .colophon,
 .holdings h3,
 .card-meta,
+.passage figcaption,
+.chip,
 button,
 label {
   font-family: "Segoe UI", "Gill Sans", sans-serif;
@@ -103,9 +105,34 @@ textarea {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
-textarea:focus {
+textarea:focus,
+.holdings input:focus,
+.control select:focus {
   outline: 2px solid var(--oxblood);
   outline-offset: 2px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.chip {
+  border: 1px solid var(--rule);
+  background: var(--paper-deep);
+  color: var(--ink);
+  padding: 6px 10px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-size: 0.78rem;
+}
+
+.chip:hover,
+.chip:focus {
+  border-color: var(--oxblood);
+  color: var(--oxblood);
 }
 
 .controls {
@@ -208,11 +235,56 @@ button:disabled {
   min-height: 180px;
 }
 
-.answer-panel p {
+.answer-panel p,
+.abstain-copy,
+.lede {
   margin: 0;
   line-height: 1.65;
   font-size: 1.08rem;
-  white-space: pre-wrap;
+}
+
+.lede {
+  margin-bottom: 16px;
+}
+
+.passages {
+  display: grid;
+  gap: 16px;
+}
+
+.passage {
+  margin: 0;
+  padding: 0 0 0 14px;
+  border-left: 3px solid var(--oxblood);
+}
+
+.passage blockquote {
+  margin: 0;
+}
+
+.passage blockquote p {
+  font-size: 1.12rem;
+  line-height: 1.6;
+}
+
+.passage figcaption {
+  margin-top: 8px;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+}
+
+.passage figcaption span {
+  display: inline-block;
+  margin-left: 8px;
+  color: var(--oxblood);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.7rem;
+}
+
+.answer-panel .hint {
+  margin-top: 16px;
 }
 
 .answer-panel.abstain {
@@ -265,6 +337,16 @@ button:disabled {
   margin-top: 28px;
 }
 
+.holdings input {
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+
 .holdings ol {
   margin: 0;
   padding-left: 1.2rem;
@@ -301,5 +383,15 @@ button:disabled {
 
   .room {
     grid-template-columns: 1fr;
+  }
+
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .control {
+    min-width: min(100%, 140px);
+    flex: 1 1 140px;
   }
 }

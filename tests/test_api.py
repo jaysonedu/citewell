@@ -133,3 +133,5 @@ def test_reading_room_serves_html() -> None:
     assert "Question" in response.text
     assert 'id="mode"' in response.text
     assert 'id="k"' in response.text
+    assert 'id="example-chips"' in response.text
+    assert 'id="holdings-filter"' in response.text
