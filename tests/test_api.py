@@ -53,6 +53,8 @@ def test_ask_returns_answer_and_citations() -> None:
     payload = response.json()
     assert payload["answer"]
     assert payload["citations"]
+    assert payload["grounded"] is True
+    assert payload["sources"]
     first = payload["citations"][0]
     assert first["title"]
     assert first["snippet"]
