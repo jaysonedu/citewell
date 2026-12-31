@@ -71,23 +71,29 @@ The Compose service uses the hashing embedder so the image stays CPU-small. The 
 
 ## Evaluation
 
-Eval set: 28 questions with gold document ids, written against the bundled handbook. `k = 5`. Rerank off.
+Eval set: 38 answerable questions with gold document ids, plus 6 unanswerable questions. The answerable split includes the original handbook questions and harder paraphrases that avoid copying note wording. `k = 5`. Rerank off.
+
+Answerable Recall@k and MRR are scored only on questions with gold documents. Abstain accuracy is reported separately: a correct answer on an answerable question, or a correct abstain on an unanswerable question. citewell abstains when content-term coverage of the retrieved passages is below `0.34`.
 
 Hashing embedder (offline, labeled as such):
 
 | mode | encoder | Recall@5 | MRR | citation hit rate |
 | --- | --- | ---: | ---: | ---: |
-| BM25 | bm25 | 1.000 | 0.949 | n/a |
-| dense | hashing-v1 | 0.929 | 0.869 | n/a |
-| hybrid | hashing-v1 | 0.964 | 0.905 | 0.964 |
+| BM25 | bm25 | 1.000 | 0.906 | n/a |
+| dense | hashing-v1 | 0.895 | 0.785 | n/a |
+| hybrid | hashing-v1 | 0.974 | 0.819 | 0.974 |
+
+Abstain, hashing: accuracy 1.000, unanswerable abstain rate 1.000, answerable answer rate 1.000 (`n_answerable = 38`, `n_unanswerable = 6`).
 
 MiniLM, CPU, after `pip install -e ".[ml]"`:
 
 | mode | encoder | Recall@5 | MRR | citation hit rate |
 | --- | --- | ---: | ---: | ---: |
-| BM25 | bm25 | 1.000 | 0.949 | n/a |
-| dense | all-MiniLM-L6-v2 | 1.000 | 0.940 | n/a |
-| hybrid | all-MiniLM-L6-v2 | 1.000 | 1.000 | 1.000 |
+| BM25 | bm25 | 1.000 | 0.906 | n/a |
+| dense | all-MiniLM-L6-v2 | 0.947 | 0.890 | n/a |
+| hybrid | all-MiniLM-L6-v2 | 0.974 | 0.947 | 0.974 |
+
+Abstain, MiniLM: accuracy 1.000, unanswerable abstain rate 1.000, answerable answer rate 1.000 (`n_answerable = 38`, `n_unanswerable = 6`).
 
 ```bash
 python -m citewell ingest --embedder hash
@@ -105,7 +111,7 @@ These numbers come from the in-domain handbook questions. They are a smoke test 
 | --- | --- | --- |
 | `GET` | `/health` | Index status and encoder name |
 | `GET` | `/docs-index` | Handbook titles and document ids |
-| `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid" }` → answer, citations, and retrieval debug |
+| `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid" }` → answer, citations, retrieval debug, or an abstain payload |
 | `GET` | `/search` | `q`, `k`, `mode` → retrieval hits with BM25, dense, and RRF scores |
 | `GET` | `/` | Reading-room UI |
 
@@ -130,7 +136,8 @@ See [docs/design.md](docs/design.md) for chunking, hybrid fusion, optional reran
 - The newest `sentence-transformers` releases may require a newer PyTorch than some CPU environments already have. This project pins `sentence-transformers<6`.
 - The default generator is extractive. It quotes retrieved sentences rather than writing a free-form essay.
 - Docker Compose uses the hashing embedder unless you extend the image with the ML extra.
-- Eval questions share vocabulary with the handbook, so scores are higher than they would be on unrelated queries.
+- Some eval questions still share vocabulary with the handbook. The paraphrase split is harder, and unanswerable questions check abstain behavior rather than Recall@k.
+- Abstain uses lexical content-term coverage. A paraphrase that shares almost no handbook tokens can abstain even when a dense encoder might have found a related note.
 
 ## Project layout
 

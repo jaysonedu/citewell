@@ -26,8 +26,12 @@ If rerank is requested and `cross-encoder/ms-marco-MiniLM-L-6-v2` can be loaded,
 
 The answerer retrieves first and never searches the raw corpus on its own. Each hit becomes a citation with document id, title, chunk id, character span, and a quoted snippet. The snippet is one or two sentences from that chunk, chosen by token overlap with the question. If retrieval is empty, the answer says so and the citation list is empty. A non-empty hit list with no citations is treated as a bug.
 
+If content-term coverage of the retrieved passages is below `0.34`, citewell abstains. Coverage is the fraction of non-stopword query tokens that appear in the top hits. The threshold was set on the hashing index so handbook questions still answer and off-topic questions do not receive forced citations. An abstain response keeps retrieval hits for inspection and returns an empty citation list.
+
 The default generator is extractive. It does not need an API key. Any later rewrite must keep the same citation list.
 
 ## Evaluation
 
-`data/eval/questions.json` stores questions with gold document ids. Recall@k is 1 if any gold document appears in the top `k` unique retrieved documents. MRR uses the rank of the first gold document and is 0 on a miss. Citation hit rate is 1 if any returned citation names a gold document. The eval command reports BM25-only, dense-only, and hybrid rows, and labels the encoder.
+`data/eval/questions.json` stores questions with gold document ids. Recall@k is 1 if any gold document appears in the top `k` unique retrieved documents. MRR uses the rank of the first gold document and is 0 on a miss. Citation hit rate is 1 if any returned citation names a gold document. The eval command reports BM25-only, dense-only, and hybrid rows on the answerable split, and labels the encoder.
+
+The eval file also includes paraphrase questions that avoid handbook wording, plus unanswerable questions with empty gold ids. Answerable Recall@k and MRR are reported separately from abstain accuracy. Abstain accuracy counts a correct answer on an answerable question and a correct abstain on an unanswerable question.

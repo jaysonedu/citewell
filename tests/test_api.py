@@ -111,6 +111,16 @@ def test_health_reports_rerank_flag() -> None:
     assert "rerank_available" in response.json()
 
 
+def test_ask_abstains_on_off_topic_question() -> None:
+    response = client.post("/ask", json={"question": "What is the capital of France?", "k": 4})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["abstained"] is True
+    assert payload["citations"] == []
+    assert payload["coverage"] < 0.34
+    assert payload["retrieval"]["hits"]
+
+
 def test_ask_rejects_empty_question() -> None:
     response = client.post("/ask", json={"question": "   "})
     assert response.status_code in {400, 422}

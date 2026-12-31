@@ -26,6 +26,7 @@ function setStatus(message, isError = false) {
 
 function renderEmptyAnswer() {
   answerPanel.classList.add("empty");
+  answerPanel.classList.remove("abstain");
   answerPanel.innerHTML = `
     <h2>Answer</h2>
     <p class="empty-copy">The reading room is quiet. Enter a question and the cited passages will appear here.</p>
@@ -66,7 +67,19 @@ function renderRetrievalMeta(payload) {
 
 function renderAnswer(payload) {
   answerPanel.classList.remove("empty");
+  answerPanel.classList.toggle("abstain", Boolean(payload.abstained));
   const encoder = payload.encoder ? `Encoder: ${payload.encoder}` : "";
+  if (payload.abstained) {
+    const coverage =
+      typeof payload.coverage === "number" ? ` Coverage ${payload.coverage.toFixed(2)}.` : "";
+    answerPanel.innerHTML = `
+      <h2>Abstain</h2>
+      <p>${escapeHtml(payload.answer)}</p>
+      <p class="hint">${escapeHtml(encoder)}${escapeHtml(coverage)}</p>
+    `;
+    renderRetrievalMeta(payload);
+    return;
+  }
   answerPanel.innerHTML = `
     <h2>Answer</h2>
     <p>${escapeHtml(payload.answer)}</p>
@@ -75,7 +88,12 @@ function renderAnswer(payload) {
   renderRetrievalMeta(payload);
 }
 
-function renderCitations(citations) {
+function renderCitations(citations, abstained = false) {
+  if (abstained) {
+    citationsEl.classList.remove("empty");
+    citationsEl.innerHTML = `<p class="empty-copy">The reading room abstained, so no citation cards are offered as support.</p>`;
+    return;
+  }
   if (!citations.length) {
     citationsEl.classList.remove("empty");
     citationsEl.innerHTML = `<p class="empty-copy">Nothing was retrieved, so there are no citation cards.</p>`;
@@ -172,7 +190,7 @@ form.addEventListener("submit", async (event) => {
     }
     setStatus("");
     renderAnswer(payload);
-    renderCitations(payload.citations || []);
+    renderCitations(payload.citations || [], Boolean(payload.abstained));
   } catch (error) {
     setStatus(error.message, true);
     answerPanel.classList.add("empty");

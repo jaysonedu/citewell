@@ -138,5 +138,101 @@
     "id": "q28",
     "question": "Which metrics should evaluation report for BM25-only, dense-only, and hybrid runs?",
     "gold_doc_ids": ["hybrid-fusion", "evaluation"]
+  },
+  {
+    "id": "h01",
+    "question": "If a definition is cut in half by a window edge, how does repeating the tail of the previous window help?",
+    "gold_doc_ids": ["chunking"],
+    "split": "paraphrase"
+  },
+  {
+    "id": "h02",
+    "question": "Why is it a mistake to add a keyword score directly to a cosine similarity?",
+    "gold_doc_ids": ["hybrid-fusion"],
+    "split": "paraphrase"
+  },
+  {
+    "id": "h03",
+    "question": "When a rare product code appears in a query, which retriever is more likely to find it?",
+    "gold_doc_ids": ["bm25", "dense-embeddings"],
+    "split": "paraphrase"
+  },
+  {
+    "id": "h04",
+    "question": "What should a reader be able to check if a system claims a note supports a sentence?",
+    "gold_doc_ids": ["why-retrieval", "citations"],
+    "split": "paraphrase"
+  },
+  {
+    "id": "h05",
+    "question": "Why is a joint query-passage model too expensive to run over every stored window?",
+    "gold_doc_ids": ["reranking"],
+    "split": "paraphrase"
+  },
+  {
+    "id": "h06",
+    "question": "Which side-by-side scores show whether combining the two retrievers helped?",
+    "gold_doc_ids": ["evaluation", "hybrid-fusion"],
+    "split": "paraphrase"
+  },
+  {
+    "id": "h07",
+    "question": "What goes wrong if yesterday MiniLM matrix is queried with hashing vectors?",
+    "gold_doc_ids": ["indexing", "failure-modes"],
+    "split": "paraphrase"
+  },
+  {
+    "id": "h08",
+    "question": "Why quote a source sentence instead of rewriting it in smoother language?",
+    "gold_doc_ids": ["citations"],
+    "split": "paraphrase"
+  },
+  {
+    "id": "h09",
+    "question": "How can a reworded question still land near the right passage when the original terms never appear?",
+    "gold_doc_ids": ["dense-embeddings"],
+    "split": "paraphrase"
+  },
+  {
+    "id": "h10",
+    "question": "Why can a fluent paragraph still be wrong even after the gold note was retrieved?",
+    "gold_doc_ids": ["failure-modes"],
+    "split": "paraphrase"
+  },
+  {
+    "id": "u01",
+    "question": "What is the capital of France?",
+    "gold_doc_ids": [],
+    "split": "unanswerable"
+  },
+  {
+    "id": "u02",
+    "question": "How do I bake sourdough bread at home?",
+    "gold_doc_ids": [],
+    "split": "unanswerable"
+  },
+  {
+    "id": "u03",
+    "question": "Who won the 1998 World Cup?",
+    "gold_doc_ids": [],
+    "split": "unanswerable"
+  },
+  {
+    "id": "u04",
+    "question": "How many moons does Jupiter have?",
+    "gold_doc_ids": [],
+    "split": "unanswerable"
+  },
+  {
+    "id": "u05",
+    "question": "What is the best fertilizer for tomato plants?",
+    "gold_doc_ids": [],
+    "split": "unanswerable"
+  },
+  {
+    "id": "u06",
+    "question": "Explain the offside rule in association football.",
+    "gold_doc_ids": [],
+    "split": "unanswerable"
   }
 ]

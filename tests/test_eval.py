@@ -2,11 +2,14 @@ from pathlib import Path
 
 from citewell.embeddings import HashingEmbedder
 from citewell.evaluate import (
+    answerable_questions,
     citation_hit,
+    evaluate_abstain,
     load_questions,
     mrr_score,
     recall_at_k,
     run_eval,
+    unanswerable_questions,
 )
 from citewell.paths import default_corpus_dir, default_eval_path
 from citewell.retrieve import ingest_and_index
@@ -14,10 +17,18 @@ from citewell.retrieve import ingest_and_index
 
 def test_eval_set_has_gold_doc_ids() -> None:
     questions = load_questions(default_eval_path())
-    assert 20 <= len(questions) <= 40
-    for item in questions:
+    answerable = answerable_questions(questions)
+    unanswerable = unanswerable_questions(questions)
+    paraphrases = [item for item in questions if item.split == "paraphrase"]
+    assert 20 <= len(answerable) <= 50
+    assert len(paraphrases) >= 6
+    assert len(unanswerable) >= 4
+    for item in answerable:
         assert item.question
         assert item.gold_doc_ids
+    for item in unanswerable:
+        assert item.question
+        assert item.gold_doc_ids == []
 
 
 def test_metric_helpers() -> None:
@@ -40,3 +51,16 @@ def test_eval_harness_reports_three_modes(tmp_path: Path) -> None:
     assert 0.0 <= hybrid.recall_at_k <= 1.0
     assert 0.0 <= hybrid.mrr <= 1.0
     assert hybrid.n >= 20
+    questions = load_questions()
+    assert hybrid.n == len(answerable_questions(questions))
+
+
+def test_abstain_eval_reports_unanswerable_accuracy(tmp_path: Path) -> None:
+    index = ingest_and_index(default_corpus_dir(), tmp_path, embedder_name="hash")
+    questions = load_questions()
+    row = evaluate_abstain(index, HashingEmbedder(), questions, k=5)
+    assert row.n_unanswerable >= 4
+    assert row.n_answerable >= 20
+    assert 0.0 <= row.accuracy <= 1.0
+    assert 0.0 <= row.unanswerable_abstain_rate <= 1.0
+    assert 0.0 <= row.answerable_answer_rate <= 1.0
