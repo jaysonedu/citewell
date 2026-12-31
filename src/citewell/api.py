@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -15,7 +15,8 @@ from citewell.corpus import load_corpus
 from citewell.embeddings import HASH_ENCODER_NAME, get_embedder, resolve_embedder
 from citewell.index import HybridIndex, load_index
 from citewell.paths import default_corpus_dir, default_index_dir
-from citewell.retrieve import ingest_and_index
+from citewell.rerank import rerank_available
+from citewell.retrieve import hit_debug_dict, ingest_and_index, normalize_mode, search
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
@@ -32,6 +33,7 @@ _embedder = None
 class AskRequest(BaseModel):
     question: str = Field(min_length=1)
     k: int = Field(default=4, ge=1, le=12)
+    mode: str = "hybrid"
     rerank: bool = False
 
 
@@ -70,6 +72,7 @@ def health() -> dict[str, object]:
             "index_loaded": True,
             "encoder": embedder.name,
             "chunks": len(index.chunks),
+            "rerank_available": rerank_available(),
         }
     except Exception as exc:
         return {"status": "error", "index_loaded": False, "detail": str(exc)}
@@ -86,18 +89,53 @@ def docs_index() -> dict[str, object]:
     }
 
 
+def _run_search(question: str, k: int, mode: str, rerank: bool) -> dict[str, object]:
+    question = question.strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Question is empty")
+    try:
+        mode = normalize_mode(mode)
+        index, embedder = get_runtime()
+        hits = search(index, question, embedder, k=k, mode=mode, rerank=rerank)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    encoder = getattr(embedder, "name", HASH_ENCODER_NAME)
+    return {
+        "query": question,
+        "mode": mode,
+        "k": k,
+        "encoder": encoder,
+        "rerank": rerank,
+        "hits": [hit_debug_dict(hit) for hit in hits],
+    }
+
+
+@app.get("/search")
+def search_endpoint(
+    q: str = Query(min_length=1),
+    k: int = Query(default=5, ge=1, le=12),
+    mode: str = Query(default="hybrid"),
+    rerank: bool = Query(default=False),
+) -> dict[str, object]:
+    return _run_search(q, k, mode, rerank)
+
+
 @app.post("/ask")
 def ask(payload: AskRequest) -> dict[str, object]:
     question = payload.question.strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question is empty")
     try:
+        mode = normalize_mode(payload.mode)
         index, embedder = get_runtime()
         result = answer_question(
             index,
             question,
             embedder,
             k=payload.k,
+            mode=mode,
             rerank=payload.rerank,
         )
     except ValueError as exc:
@@ -106,6 +144,9 @@ def ask(payload: AskRequest) -> dict[str, object]:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     body = result.to_dict()
     body["encoder"] = getattr(embedder, "name", HASH_ENCODER_NAME)
+    retrieval = body.get("retrieval")
+    if isinstance(retrieval, dict):
+        retrieval["encoder"] = body["encoder"]
     return body
 
 

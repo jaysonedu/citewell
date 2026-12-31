@@ -30,13 +30,32 @@
             placeholder="Why does chunking use overlap?"
             required
           ></textarea>
+          <div class="controls">
+            <label class="control">
+              <span>Mode</span>
+              <select id="mode" name="mode">
+                <option value="hybrid" selected>Hybrid</option>
+                <option value="bm25">BM25</option>
+                <option value="dense">Dense</option>
+              </select>
+            </label>
+            <label class="control">
+              <span>k <strong id="k-value">4</strong></span>
+              <input id="k" name="k" type="range" min="1" max="12" value="4" />
+            </label>
+            <label class="control checkbox" id="rerank-control" hidden>
+              <input id="rerank" name="rerank" type="checkbox" />
+              <span>Rerank</span>
+            </label>
+          </div>
           <div class="actions">
             <button type="submit" id="ask-button">Look up</button>
-            <p class="hint">Hybrid BM25 and dense search · extractive citations</p>
+            <p class="hint">Choose BM25, dense, or hybrid · extractive citations</p>
           </div>
         </form>
 
         <div id="status" class="status" hidden></div>
+        <p id="retrieval-meta" class="retrieval-meta" hidden></p>
 
         <article id="answer-panel" class="answer-panel empty" aria-live="polite">
           <h2>Answer</h2>

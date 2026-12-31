@@ -105,7 +105,8 @@ These numbers come from the in-domain handbook questions. They are a smoke test 
 | --- | --- | --- |
 | `GET` | `/health` | Index status and encoder name |
 | `GET` | `/docs-index` | Handbook titles and document ids |
-| `POST` | `/ask` | `{ "question": "...", "k": 4 }` → answer and citations |
+| `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid" }` → answer, citations, and retrieval debug |
+| `GET` | `/search` | `q`, `k`, `mode` → retrieval hits with BM25, dense, and RRF scores |
 | `GET` | `/` | Reading-room UI |
 
 ## Reading room

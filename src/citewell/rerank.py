@@ -31,6 +31,13 @@ class CrossEncoderReranker:
         return [(chunk, float(score)) for chunk, score in ranked]
 
 
+def rerank_available() -> bool:
+    """True when the optional ML extra can be imported. Does not load weights."""
+    import importlib.util
+
+    return importlib.util.find_spec("sentence_transformers") is not None
+
+
 def try_reranker(enabled: bool) -> CrossEncoderReranker | None:
     if not enabled:
         return None

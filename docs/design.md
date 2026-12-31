@@ -16,6 +16,8 @@ BM25 uses `k1 = 1.5` and `b = 0.75`. Tokenization lowercases, keeps alphanumeric
 
 BM25 and dense retrieval each return a candidate pool. Reciprocal Rank Fusion scores a chunk as the sum of `1 / (k + rank)` over the lists that contain it, with `k = 60`. Rank fusion avoids mixing BM25 scores with cosine similarities. Ties break by chunk id.
 
+Query-time inspection keeps the per-signal ranks and scores on every hit: BM25 rank and score, dense rank and cosine, and the fused RRF score. `/ask` and `/search` return those fields along with the retrieval mode, `k`, and encoder name so a reviewer can see why a chunk ranked where it did. Callers may also restrict retrieval to BM25-only or dense-only.
+
 ## Optional rerank
 
 If rerank is requested and `cross-encoder/ms-marco-MiniLM-L-6-v2` can be loaded, the hybrid pool is rescored jointly. If the model is missing, the hybrid order stands. Tests pass without the cross-encoder.

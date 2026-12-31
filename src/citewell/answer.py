@@ -8,7 +8,7 @@ from citewell.citations import citation_from_hit
 from citewell.embeddings import Embedder
 from citewell.index import HybridIndex
 from citewell.models import Citation, Hit
-from citewell.retrieve import search_hybrid
+from citewell.retrieve import hit_debug_dict, normalize_mode, search
 from citewell.tokenize import tokenize
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
@@ -21,29 +21,53 @@ class AnswerResult:
         answer: str,
         citations: list[Citation],
         hits: list[Hit],
+        *,
+        mode: str = "hybrid",
+        k: int = 4,
+        encoder: str = "",
+        rerank: bool = False,
     ) -> None:
         self.question = question
         self.answer = answer
         self.citations = citations
         self.hits = hits
+        self.mode = mode
+        self.k = k
+        self.encoder = encoder
+        self.rerank = rerank
 
     def to_dict(self) -> dict[str, object]:
+        hit_by_id = {hit.chunk.chunk_id: hit for hit in self.hits}
+        citations = []
+        for citation in self.citations:
+            payload = citation.model_dump()
+            hit = hit_by_id.get(citation.chunk_id)
+            if hit is not None:
+                payload.update(
+                    {
+                        "score": hit.score,
+                        "rank": hit.rank,
+                        "source": hit.source,
+                        "bm25_rank": hit.bm25_rank,
+                        "bm25_score": hit.bm25_score,
+                        "dense_rank": hit.dense_rank,
+                        "dense_score": hit.dense_score,
+                        "rrf_score": hit.rrf_score,
+                    }
+                )
+            citations.append(payload)
         return {
             "question": self.question,
             "answer": self.answer,
-            "citations": [citation.model_dump() for citation in self.citations],
-            "hits": [
-                {
-                    "chunk_id": hit.chunk.chunk_id,
-                    "doc_id": hit.chunk.doc_id,
-                    "title": hit.chunk.title,
-                    "score": hit.score,
-                    "rank": hit.rank,
-                    "source": hit.source,
-                    "text": hit.chunk.text,
-                }
-                for hit in self.hits
-            ],
+            "citations": citations,
+            "hits": [hit_debug_dict(hit) for hit in self.hits],
+            "retrieval": {
+                "mode": self.mode,
+                "k": self.k,
+                "encoder": self.encoder,
+                "rerank": self.rerank,
+                "hits": [hit_debug_dict(hit) for hit in self.hits],
+            },
         }
 
 
@@ -83,13 +107,16 @@ def answer_question(
     embedder: Embedder,
     *,
     k: int = 4,
+    mode: str = "hybrid",
     rerank: bool = False,
 ) -> AnswerResult:
     question = question.strip()
     if not question:
         raise ValueError("Question is empty")
+    mode = normalize_mode(mode)
 
-    hits = search_hybrid(index, question, embedder, k=k, rerank=rerank)
+    hits = search(index, question, embedder, k=k, mode=mode, rerank=rerank)
+    encoder = getattr(embedder, "name", "")
     if not hits:
         return AnswerResult(
             question=question,
@@ -99,6 +126,10 @@ def answer_question(
             ),
             citations=[],
             hits=[],
+            mode=mode,
+            k=k,
+            encoder=encoder,
+            rerank=rerank,
         )
 
     citations: list[Citation] = []
@@ -118,4 +149,8 @@ def answer_question(
         answer="\n\n".join(lines),
         citations=citations,
         hits=hits,
+        mode=mode,
+        k=k,
+        encoder=encoder,
+        rerank=rerank,
     )

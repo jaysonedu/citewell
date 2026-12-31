@@ -11,6 +11,7 @@ from citewell.citations import format_citations
 from citewell.embeddings import HASH_ENCODER_NAME, get_embedder, resolve_embedder
 from citewell.evaluate import format_eval_table, load_questions, run_eval
 from citewell.index import load_index
+from citewell.models import Hit
 from citewell.paths import default_corpus_dir, default_eval_path, default_index_dir
 from citewell.retrieve import ingest_and_index
 
@@ -54,6 +55,33 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     return 0
 
 
+def _format_score(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.4f}"
+
+
+def _format_rank(value: int | None) -> str:
+    return "n/a" if value is None else str(value)
+
+
+def format_retrieval_debug(hits: list[Hit], *, mode: str, k: int, encoder: str) -> str:
+    lines = [
+        "Retrieval",
+        f"mode: {mode}  k: {k}  encoder: {encoder}",
+    ]
+    if not hits:
+        lines.append("no hits")
+        return "\n".join(lines)
+    for hit in hits:
+        lines.append(
+            f"{hit.rank}. {hit.chunk.chunk_id}  source={hit.source}  "
+            f"score={_format_score(hit.score)}  "
+            f"bm25=#{_format_rank(hit.bm25_rank)} ({_format_score(hit.bm25_score)})  "
+            f"dense=#{_format_rank(hit.dense_rank)} ({_format_score(hit.dense_score)})  "
+            f"rrf={_format_score(hit.rrf_score)}"
+        )
+    return "\n".join(lines)
+
+
 def cmd_ask(args: argparse.Namespace) -> int:
     embedder = _resolve(args.embedder)
     index = load_index(args.index)
@@ -62,12 +90,22 @@ def cmd_ask(args: argparse.Namespace) -> int:
         args.question,
         embedder,
         k=args.k,
+        mode=args.mode,
         rerank=args.rerank,
     )
     print(result.answer)
     print()
     print("Citations")
     print(format_citations(result.citations))
+    print()
+    print(
+        format_retrieval_debug(
+            result.hits,
+            mode=result.mode,
+            k=result.k,
+            encoder=result.encoder or embedder.name,
+        )
+    )
     return 0
 
 
@@ -118,6 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_shared(ask)
     ask.add_argument("question")
     ask.add_argument("--k", type=int, default=4)
+    ask.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
     ask.add_argument("--rerank", action="store_true")
     ask.set_defaults(func=cmd_ask)
 
