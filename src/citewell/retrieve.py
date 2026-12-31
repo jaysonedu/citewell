@@ -14,6 +14,8 @@ from citewell.models import Hit
 from citewell.paths import default_corpus_dir, default_index_dir
 from citewell.rerank import try_reranker
 
+RETRIEVAL_MODES = ("bm25", "dense", "hybrid")
+
 
 def ingest_and_index(
     corpus_dir: Path | None = None,
@@ -33,23 +35,127 @@ def ingest_and_index(
     return index
 
 
+def normalize_mode(mode: str) -> str:
+    key = mode.strip().lower()
+    if key not in RETRIEVAL_MODES:
+        raise ValueError(f"Unknown retrieval mode: {mode}")
+    return key
+
+
+def _rank_lookup(ranked: list[tuple[str, float]]) -> dict[str, tuple[int, float]]:
+    lookup: dict[str, tuple[int, float]] = {}
+    for rank, (chunk_id, score) in enumerate(ranked, start=1):
+        lookup[chunk_id] = (rank, float(score))
+    return lookup
+
+
+def bm25_ranking(index: HybridIndex, query: str) -> list[tuple[str, float]]:
+    """Full BM25 order, including zero-score chunks, for debug ranks."""
+    scores = index.bm25.scores(query)
+    order = sorted(
+        range(len(scores)),
+        key=lambda i: (-scores[i], index.chunks[i].chunk_id),
+    )
+    return [(index.chunks[i].chunk_id, float(scores[i])) for i in order]
+
+
+def dense_ranking(
+    index: HybridIndex,
+    query: str,
+    embedder: Embedder,
+) -> list[tuple[str, float]]:
+    if embedder.name != index.encoder_name:
+        raise ValueError(
+            f"Index encoder is {index.encoder_name}, but query encoder is {embedder.name}"
+        )
+    query_vec = embedder.encode([query])[0]
+    scores = index.vectors @ query_vec
+    order = np.argsort(-scores, kind="stable")
+    return [(index.chunks[int(i)].chunk_id, float(scores[int(i)])) for i in order]
+
+
+def _positive_bm25_pool(ranked: list[tuple[str, float]], pool: int) -> list[tuple[str, float]]:
+    return [(chunk_id, score) for chunk_id, score in ranked if score > 0.0][:pool]
+
+
+def _attach_debug(
+    hit: Hit,
+    *,
+    bm25_map: dict[str, tuple[int, float]],
+    dense_map: dict[str, tuple[int, float]],
+    rrf_map: dict[str, float],
+) -> Hit:
+    chunk_id = hit.chunk.chunk_id
+    bm25 = bm25_map.get(chunk_id)
+    dense = dense_map.get(chunk_id)
+    return hit.model_copy(
+        update={
+            "bm25_rank": None if bm25 is None else bm25[0],
+            "bm25_score": None if bm25 is None else bm25[1],
+            "dense_rank": None if dense is None else dense[0],
+            "dense_score": None if dense is None else dense[1],
+            "rrf_score": rrf_map.get(chunk_id),
+        }
+    )
+
+
 def _hits_from_ids(
     index: HybridIndex,
     ranked_ids: list[tuple[str, float]],
     source: str,
     k: int,
+    *,
+    bm25_map: dict[str, tuple[int, float]] | None = None,
+    dense_map: dict[str, tuple[int, float]] | None = None,
+    rrf_map: dict[str, float] | None = None,
 ) -> list[Hit]:
     lookup = index.chunk_by_id()
     hits: list[Hit] = []
     for rank, (chunk_id, score) in enumerate(ranked_ids[:k], start=1):
-        hits.append(Hit(chunk=lookup[chunk_id], score=float(score), rank=rank, source=source))
+        hit = Hit(chunk=lookup[chunk_id], score=float(score), rank=rank, source=source)
+        if bm25_map is not None and dense_map is not None and rrf_map is not None:
+            hit = _attach_debug(hit, bm25_map=bm25_map, dense_map=dense_map, rrf_map=rrf_map)
+        hits.append(hit)
     return hits
 
 
+def _debug_maps(
+    index: HybridIndex,
+    query: str,
+    embedder: Embedder,
+    *,
+    pool: int,
+    rrf_k: int,
+) -> tuple[
+    list[tuple[str, float]],
+    list[tuple[str, float]],
+    dict[str, tuple[int, float]],
+    dict[str, tuple[int, float]],
+    dict[str, float],
+]:
+    bm25_full = bm25_ranking(index, query)
+    dense_full = dense_ranking(index, query, embedder)
+    bm25_pool = _positive_bm25_pool(bm25_full, pool)
+    dense_pool = dense_full[:pool]
+    fused = reciprocal_rank_fusion(
+        [
+            [chunk_id for chunk_id, _ in bm25_pool],
+            [chunk_id for chunk_id, _ in dense_pool],
+        ],
+        k=rrf_k,
+    )
+    return (
+        bm25_full,
+        dense_full,
+        _rank_lookup(bm25_full),
+        _rank_lookup(dense_full),
+        dict(fused),
+    )
+
+
 def search_bm25(index: HybridIndex, query: str, k: int = 5) -> list[Hit]:
-    ranked = index.bm25.search(query, k=k)
-    pairs = [(index.chunks[idx].chunk_id, score) for idx, score in ranked]
-    return _hits_from_ids(index, pairs, "bm25", k)
+    ranked = _positive_bm25_pool(bm25_ranking(index, query), k)
+    return _hits_from_ids(index, ranked, "bm25", k)
 
 
 def search_dense(
@@ -58,15 +164,8 @@ def search_dense(
     embedder: Embedder,
     k: int = 5,
 ) -> list[Hit]:
-    if embedder.name != index.encoder_name:
-        raise ValueError(
-            f"Index encoder is {index.encoder_name}, but query encoder is {embedder.name}"
-        )
-    query_vec = embedder.encode([query])[0]
-    scores = index.vectors @ query_vec
-    order = np.argsort(-scores, kind="stable")
-    pairs = [(index.chunks[int(i)].chunk_id, float(scores[int(i)])) for i in order[:k]]
-    return _hits_from_ids(index, pairs, "dense", k)
+    ranked = dense_ranking(index, query, embedder)
+    return _hits_from_ids(index, ranked, "dense", k)
 
 
 def search_hybrid(
@@ -79,30 +178,75 @@ def search_hybrid(
     rrf_k: int = 60,
     rerank: bool = False,
 ) -> list[Hit]:
+    return search(
+        index,
+        query,
+        embedder,
+        k=k,
+        mode="hybrid",
+        pool=pool,
+        rrf_k=rrf_k,
+        rerank=rerank,
+    )
+
+
+def search(
+    index: HybridIndex,
+    query: str,
+    embedder: Embedder,
+    *,
+    k: int = 5,
+    mode: str = "hybrid",
+    pool: int | None = None,
+    rrf_k: int = 60,
+    rerank: bool = False,
+) -> list[Hit]:
     if not query.strip():
         raise ValueError("Question is empty")
+    mode = normalize_mode(mode)
+    if k < 1:
+        raise ValueError("k must be >= 1")
     pool = pool or max(k * 4, 12)
-    bm25_hits = search_bm25(index, query, k=pool)
-    dense_hits = search_dense(index, query, embedder, k=pool)
-    fused = reciprocal_rank_fusion(
-        [
-            [hit.chunk.chunk_id for hit in bm25_hits],
-            [hit.chunk.chunk_id for hit in dense_hits],
-        ],
-        k=rrf_k,
+    bm25_full, dense_full, bm25_map, dense_map, rrf_map = _debug_maps(
+        index, query, embedder, pool=pool, rrf_k=rrf_k
     )
+    debug = {"bm25_map": bm25_map, "dense_map": dense_map, "rrf_map": rrf_map}
+
+    if mode == "bm25":
+        ordered = _positive_bm25_pool(bm25_full, k)
+        return _hits_from_ids(index, ordered, "bm25", k, **debug)
+    if mode == "dense":
+        return _hits_from_ids(index, dense_full, "dense", k, **debug)
+
+    fused_ids = list(rrf_map.items())
     lookup = index.chunk_by_id()
-    candidates = [lookup[chunk_id] for chunk_id, _ in fused]
-    score_map = dict(fused)
+    candidates = [lookup[chunk_id] for chunk_id, _ in fused_ids]
     reranker = try_reranker(rerank)
     if reranker is not None:
         reranked = reranker.rerank(query, candidates[:pool])
         ordered = [(chunk.chunk_id, score) for chunk, score in reranked]
         source = "hybrid+rerank"
     else:
-        ordered = [(chunk_id, score_map[chunk_id]) for chunk_id, _ in fused]
+        ordered = fused_ids
         source = "hybrid"
-    return _hits_from_ids(index, ordered, source, k)
+    return _hits_from_ids(index, ordered, source, k, **debug)
+
+
+def hit_debug_dict(hit: Hit) -> dict[str, object]:
+    return {
+        "chunk_id": hit.chunk.chunk_id,
+        "doc_id": hit.chunk.doc_id,
+        "title": hit.chunk.title,
+        "score": hit.score,
+        "rank": hit.rank,
+        "source": hit.source,
+        "text": hit.chunk.text,
+        "bm25_rank": hit.bm25_rank,
+        "bm25_score": hit.bm25_score,
+        "dense_rank": hit.dense_rank,
+        "dense_score": hit.dense_score,
+        "rrf_score": hit.rrf_score,
+    }
 
 
 def load_ready_index(index_dir: Path | None = None) -> HybridIndex:

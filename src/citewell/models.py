@@ -38,9 +38,14 @@ class Citation(BaseModel):
 
 
 class Hit(BaseModel):
-    """A ranked retrieval result."""
+    """A ranked retrieval result with optional per-signal debug scores."""
 
     chunk: Chunk
     score: float
     rank: int
     source: str
+    bm25_rank: int | None = None
+    bm25_score: float | None = None
+    dense_rank: int | None = None
+    dense_score: float | None = None
+    rrf_score: float | None = None
