@@ -84,6 +84,13 @@
             will appear here.
           </p>
         </article>
+
+        <section class="inspector" aria-labelledby="inspect-heading">
+          <h2 id="inspect-heading">Retrieval inspector</h2>
+          <div id="inspector" class="inspector-body empty">
+            <p class="empty-copy">Hits and scores appear here after a lookup.</p>
+          </div>
+        </section>
       </section>
 
       <aside class="catalog" aria-labelledby="cite-heading">
@@ -91,6 +98,12 @@
         <div id="citations" class="citations empty">
           <p class="empty-copy">No cards yet. Sources are listed only after a lookup.</p>
         </div>
+        <section class="reader" aria-labelledby="reader-heading">
+          <h3 id="reader-heading">Source note</h3>
+          <div id="reader" class="reader-body empty">
+            <p class="empty-copy">Choose a holding or a citation to open the source note.</p>
+          </div>
+        </section>
         <section class="holdings">
           <h3>Holdings</h3>
           <label class="sr-only" for="holdings-filter">Filter holdings</label>
@@ -102,6 +115,11 @@
           />
           <ol id="holdings"></ol>
           <p id="holdings-empty" class="empty-copy" hidden>No holdings match that filter.</p>
+        </section>
+        <section class="history">
+          <h3>Recent lookups</h3>
+          <ol id="history"></ol>
+          <p id="history-empty" class="empty-copy">No lookups in this session yet.</p>
         </section>
       </aside>
     </main>
