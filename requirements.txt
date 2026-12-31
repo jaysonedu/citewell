@@ -1,0 +1,4 @@
+# Core runtime. Install extras from pyproject.toml for ML, serving, and development.
+numpy>=1.26
+pydantic>=2.6
+pyyaml>=6.0
