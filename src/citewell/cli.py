@@ -65,10 +65,18 @@ def _format_rank(value: int | None) -> str:
     return "n/a" if value is None else str(value)
 
 
-def format_retrieval_debug(hits: list[Hit], *, mode: str, k: int, encoder: str) -> str:
+def format_retrieval_debug(
+    hits: list[Hit],
+    *,
+    mode: str,
+    k: int,
+    encoder: str,
+    max_per_doc: int | None = None,
+) -> str:
     lines = [
         "Retrieval",
-        f"mode: {mode}  k: {k}  encoder: {encoder}",
+        f"mode: {mode}  k: {k}  encoder: {encoder}"
+        + (f"  max_per_doc: {max_per_doc}" if max_per_doc is not None else ""),
     ]
     if not hits:
         lines.append("no hits")
@@ -94,6 +102,7 @@ def cmd_ask(args: argparse.Namespace) -> int:
         k=args.k,
         mode=args.mode,
         rerank=args.rerank,
+        max_per_doc=args.max_per_doc,
     )
     if result.abstained:
         print("Abstain")
@@ -111,6 +120,7 @@ def cmd_ask(args: argparse.Namespace) -> int:
             mode=result.mode,
             k=result.k,
             encoder=result.encoder or embedder.name,
+            max_per_doc=result.max_per_doc,
         )
     )
     return 0
@@ -229,6 +239,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--k", type=int, default=4)
     ask.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
     ask.add_argument("--rerank", action="store_true")
+    ask.add_argument("--max-per-doc", type=int, default=2)
     ask.set_defaults(func=cmd_ask)
 
     ev = sub.add_parser("eval", help="Report answerable Recall@k/MRR and abstain accuracy")

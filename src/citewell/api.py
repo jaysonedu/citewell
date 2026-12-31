@@ -43,6 +43,7 @@ class AskRequest(BaseModel):
     k: int = Field(default=4, ge=1, le=12)
     mode: str = "hybrid"
     rerank: bool = False
+    max_per_doc: int = Field(default=2, ge=1, le=12)
 
 
 def reset_runtime() -> None:
@@ -152,14 +153,28 @@ def document_preview(doc_id: str) -> dict[str, object]:
     return document_payload(document)
 
 
-def _run_search(question: str, k: int, mode: str, rerank: bool) -> dict[str, object]:
+def _run_search(
+    question: str,
+    k: int,
+    mode: str,
+    rerank: bool,
+    max_per_doc: int,
+) -> dict[str, object]:
     question = question.strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question is empty")
     try:
         mode = normalize_mode(mode)
         index, embedder = get_runtime()
-        hits = search(index, question, embedder, k=k, mode=mode, rerank=rerank)
+        hits = search(
+            index,
+            question,
+            embedder,
+            k=k,
+            mode=mode,
+            rerank=rerank,
+            max_per_doc=max_per_doc,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
@@ -171,6 +186,7 @@ def _run_search(question: str, k: int, mode: str, rerank: bool) -> dict[str, obj
         "k": k,
         "encoder": encoder,
         "rerank": rerank,
+        "max_per_doc": max_per_doc,
         "hits": [hit_debug_dict(hit) for hit in hits],
     }
 
@@ -181,8 +197,9 @@ def search_endpoint(
     k: int = Query(default=5, ge=1, le=12),
     mode: str = Query(default="hybrid"),
     rerank: bool = Query(default=False),
+    max_per_doc: int = Query(default=2, ge=1, le=12),
 ) -> dict[str, object]:
-    return _run_search(q, k, mode, rerank)
+    return _run_search(q, k, mode, rerank, max_per_doc)
 
 
 @app.post("/ask")
@@ -200,6 +217,7 @@ def ask(payload: AskRequest) -> dict[str, object]:
             k=payload.k,
             mode=mode,
             rerank=payload.rerank,
+            max_per_doc=payload.max_per_doc,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
