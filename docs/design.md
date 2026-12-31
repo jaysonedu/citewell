@@ -6,7 +6,7 @@ citewell is a small hybrid RAG system: ingest a local corpus, retrieve with BM25
 
 Each markdown note carries YAML front matter with a stable `id` and a human `title`. The loader strips that header and windows the body by whitespace tokens. Window `size` and `overlap` are configurable. Overlap repeats trailing tokens so a sentence that sits on a boundary still appears intact in at least one chunk.
 
-Every chunk stores `doc_id`, `title`, ordinal, and character `start`/`end` offsets in the original body. Chunk ids are `doc_id::ordinal`. Ingest writes `chunks.jsonl` and a manifest so later stages never re-parse the corpus unless the operator rebuilds.
+Every chunk stores `doc_id`, `title`, ordinal, and character `start`/`end` offsets in the original body. Chunk ids are `doc_id::ordinal`. When a window would end mid-sentence, the chunker may extend a short distance to the next sentence boundary so citations can quote a complete sentence. Ingest writes `chunks.jsonl` and a manifest so later stages never re-parse the corpus unless the operator rebuilds.
 
 ## Sparse and dense indexes
 
@@ -22,8 +22,10 @@ If rerank is requested and `cross-encoder/ms-marco-MiniLM-L-6-v2` can be loaded,
 
 ## Citation policy
 
-Every answer returns citations to retrieved chunks: document id, title, chunk id, and a quoted snippet.
+The answerer retrieves first and never searches the raw corpus on its own. Each hit becomes a citation with document id, title, chunk id, character span, and a quoted snippet. The snippet is one or two sentences from that chunk, chosen by token overlap with the question. If retrieval is empty, the answer says so and the citation list is empty. A non-empty hit list with no citations is treated as a bug.
+
+The default generator is extractive. It does not need an API key. Any later rewrite must keep the same citation list.
 
 ## Evaluation
 
-The eval set stores questions with gold document ids. Reported metrics are Recall@k, MRR, and citation hit rate.
+`data/eval/questions.json` stores questions with gold document ids. Recall@k is 1 if any gold document appears in the top `k` unique retrieved documents. MRR uses the rank of the first gold document and is 0 on a miss. Citation hit rate is 1 if any returned citation names a gold document. The eval command reports BM25-only, dense-only, and hybrid rows, and labels the encoder.
