@@ -1,0 +1,12 @@
+services:
+  citewell:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - citewell-index:/app/.citewell
+    environment:
+      CITEWELL_EMBEDDER: hash
+
+volumes:
+  citewell-index:
