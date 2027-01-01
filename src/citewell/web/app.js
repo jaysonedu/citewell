@@ -65,6 +65,8 @@ const readingOutlineEl = document.getElementById("reading-outline");
 const readingOutlineEmptyEl = document.getElementById("reading-outline-empty");
 const bibliographyEl = document.getElementById("bibliography");
 const bibliographyEmptyEl = document.getElementById("bibliography-empty");
+const cutoffEl = document.getElementById("cutoff");
+const cutoffSummaryEl = document.getElementById("cutoff-summary");
 let citationStyle = "card";
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
@@ -251,6 +253,7 @@ async function copyText(content, successMessage) {
 }
 
 function renderEmptyInspector() {
+  cutoffSummaryEl.hidden = true;
   inspectorEl.classList.add("empty");
   inspectorEl.innerHTML = `<p class="empty-copy">Hits and scores appear here after a lookup.</p>`;
 }
@@ -463,7 +466,8 @@ function scoreLine(item) {
   return (
     `fused ${formatScore(item.rrf_score)} · ` +
     `BM25 #${formatRank(item.bm25_rank)} (${formatScore(item.bm25_score)}) · ` +
-    `dense #${formatRank(item.dense_rank)} (${formatScore(item.dense_score)})`
+    `dense #${formatRank(item.dense_rank)} (${formatScore(item.dense_score)})` +
+    (typeof item.relevance === "number" ? ` · relevance ${item.relevance.toFixed(2)}` : "")
   );
 }
 
@@ -667,6 +671,26 @@ function renderInspector(hits) {
   `;
 }
 
+function renderCutoffSummary(payload) {
+  const retrieval = payload.retrieval || {};
+  cutoffSummaryEl.hidden = !retrieval.cutoff || Boolean(payload.abstained);
+  if (cutoffSummaryEl.hidden) {
+    return;
+  }
+  const dropped = retrieval.dropped || [];
+  const kept = (payload.hits || []).length;
+  const items = dropped
+    .map(
+      (hit) =>
+        `<li>${escapeHtml(hit.title || hit.doc_id)} (${escapeHtml(hit.chunk_id)}) · relevance ${hit.relevance.toFixed(2)}</li>`,
+    )
+    .join("");
+  cutoffSummaryEl.innerHTML = `
+    <p>Cutoff ${retrieval.cutoff.toFixed(2)} kept ${kept} and dropped ${dropped.length} ${dropped.length === 1 ? "passage" : "passages"}.</p>
+    ${items ? `<ul>${items}</ul>` : ""}
+  `;
+}
+
 function escapeHtml(value) {
   return String(value)
     .replaceAll("&", "&amp;")
@@ -682,6 +706,7 @@ function currentQuery() {
     mode: modeEl.value,
     rerank: Boolean(rerankEl && rerankEl.checked),
     max_per_doc: Number(readingSettings.max_per_doc || 2),
+    cutoff: Number(cutoffEl.value),
     tag: askTagEl && askTagEl.value ? askTagEl.value : null,
     collection: askCollectionEl && askCollectionEl.value ? askCollectionEl.value : null,
   };
@@ -1084,6 +1109,7 @@ async function submitQuestion() {
       }
     }
     renderAnswer(payload);
+    renderCutoffSummary(payload);
     renderCitations(payload.citations || [], Boolean(payload.abstained));
     renderBibliography(payload);
     if (exportActionsEl) {

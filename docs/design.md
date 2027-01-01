@@ -48,6 +48,10 @@ The default generator is extractive. It does not need an API key. Any later rewr
 
 Each quoted sentence must appear in the cited chunk. The answer lead names the supporting document titles, then quotes unique snippets so a repeated overlap window is not printed twice. The payload also groups citations by document in `sources`.
 
+## Relevance cutoff
+
+`cutoff` on `answer_question` trims the retrieved list after the abstain decision. Each passage gets a score from BM25 (0.40) and dense similarity (0.30), both relative to the best in the list, plus IDF-weighted coverage of the question in the passage (0.15) and its title (0.15). Passages below `cutoff` times the best score are dropped and reported under `retrieval.dropped`. `citewell eval --cutoff` measures the effect.
+
 ## Evaluation
 
 `data/eval/questions.json` stores questions with gold document ids. Recall@k is 1 if any gold document appears in the top `k` unique retrieved documents. MRR uses the rank of the first gold document and is 0 on a miss. Citation hit rate is 1 if any returned citation names a gold document. The eval command reports BM25-only, dense-only, and hybrid rows on the answerable split, and labels the encoder.

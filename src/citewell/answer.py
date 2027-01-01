@@ -6,6 +6,7 @@ import re
 
 from citewell.abstain import ABSTAIN_MESSAGE, content_coverage, should_abstain
 from citewell.citations import citation_from_hit
+from citewell.cutoff import TermWeights, apply_cutoff, validate_cutoff
 from citewell.diversity import DEFAULT_MAX_PER_DOC
 from citewell.embeddings import Embedder
 from citewell.grounding import group_sources, snippet_is_grounded, unique_passages
@@ -35,6 +36,8 @@ class AnswerResult:
         abstain_reason: str | None = None,
         sources: list[dict[str, object]] | None = None,
         grounded: bool = True,
+        cutoff: float = 0.0,
+        dropped: list[Hit] | None = None,
     ) -> None:
         self.question = question
         self.answer = answer
@@ -50,6 +53,8 @@ class AnswerResult:
         self.abstain_reason = abstain_reason
         self.sources = sources or []
         self.grounded = grounded
+        self.cutoff = cutoff
+        self.dropped = dropped or []
 
     def to_dict(self) -> dict[str, object]:
         hit_by_id = {hit.chunk.chunk_id: hit for hit in self.hits}
@@ -68,6 +73,7 @@ class AnswerResult:
                         "dense_rank": hit.dense_rank,
                         "dense_score": hit.dense_score,
                         "rrf_score": hit.rrf_score,
+                        "relevance": hit.relevance,
                     }
                 )
             citations.append(payload)
@@ -83,6 +89,8 @@ class AnswerResult:
                 "rerank": self.rerank,
                 "max_per_doc": self.max_per_doc,
                 "hits": [hit_debug_dict(hit) for hit in self.hits],
+                "cutoff": self.cutoff,
+                "dropped": [hit_debug_dict(hit) for hit in self.dropped],
             },
             "abstained": self.abstained,
             "coverage": self.coverage,
@@ -132,11 +140,13 @@ def answer_question(
     rerank: bool = False,
     max_per_doc: int = DEFAULT_MAX_PER_DOC,
     allowed_doc_ids: set[str] | None = None,
+    cutoff: float = 0.0,
 ) -> AnswerResult:
     question = question.strip()
     if not question:
         raise ValueError("Question is empty")
     mode = normalize_mode(mode)
+    validate_cutoff(cutoff)
 
     hits = search(
         index,
@@ -165,7 +175,13 @@ def answer_question(
             abstained=True,
             coverage=coverage,
             abstain_reason=reason,
+            cutoff=cutoff,
         )
+
+    # Abstention is decided on the full list, so the cutoff only trims answers.
+    dropped: list[Hit] = []
+    if cutoff > 0.0:
+        hits, dropped = apply_cutoff(question, hits, TermWeights(index.chunks), cutoff)
 
     citations: list[Citation] = []
     hit_text = {hit.chunk.chunk_id: hit.chunk.text for hit in hits}
@@ -206,4 +222,6 @@ def answer_question(
         abstain_reason=None,
         sources=sources,
         grounded=True,
+        cutoff=cutoff,
+        dropped=dropped,
     )

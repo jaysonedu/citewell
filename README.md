@@ -115,6 +115,21 @@ python -m citewell eval --embedder minilm
 
 These numbers come from a real run of the expanded eval split. They are a smoke test of the loop, not a claim about open-domain RAG.
 
+### Relevance cutoff
+
+`citewell ask "Why does chunking use overlap?" --cutoff` drops passages whose relevance is below 0.65 of the strongest passage. Pass a value such as `--cutoff 0.8` to change it, or send `"cutoff": 0.65` to `/ask`. Relevance blends relative BM25 and dense scores with IDF-weighted term coverage in the passage and its title. The top passage is always kept, and abstention is decided before the cutoff. The cutoff is off by default.
+
+`citewell eval --embedder hash --cutoff` compares both settings. Citation precision is the share of cited passages from a gold document.
+
+| cutoff | citation hit rate | citation precision | passages cited |
+| ---: | ---: | ---: | ---: |
+| off | 0.974 | 0.342 | 5.00 |
+| 0.50 | 0.974 | 0.503 | 3.50 |
+| 0.65 | 0.974 | 0.702 | 2.45 |
+| 0.80 | 0.868 | 0.723 | 1.74 |
+
+The default was chosen on this same 38-question set, so expect some loss of recall on new questions.
+
 ## API
 
 | method | path | purpose |
@@ -188,6 +203,7 @@ Controls:
 - show sources related to the open note and open one from that list
 - show an outline of the open source and jump to a section
 - list the sources cited in the current answer as a bibliography
+- drop loosely related passages with a relevance cutoff
 - markdown and JSON export of the current answer and its citations
 - session export of every lookup in the current reading session
 - catalog export of holdings with titles, tags, collections, and SHA-256 hashes

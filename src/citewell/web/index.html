@@ -92,6 +92,15 @@
               <span>Rerank</span>
             </label>
             <label class="control">
+              <span>Relevance cutoff</span>
+              <select id="cutoff" name="cutoff">
+                <option value="0" selected>Off</option>
+                <option value="0.5">Light (0.50)</option>
+                <option value="0.65">Standard (0.65)</option>
+                <option value="0.8">Strict (0.80)</option>
+              </select>
+            </label>
+            <label class="control">
               <span>Tag</span>
               <select id="ask-tag" name="tag">
                 <option value="">All notes</option>
@@ -133,6 +142,7 @@
           <div id="inspector" class="inspector-body empty">
             <p class="empty-copy">Hits and scores appear here after a lookup.</p>
           </div>
+          <div id="cutoff-summary" class="cutoff-summary" hidden></div>
         </section>
       </section>
 

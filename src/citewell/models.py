@@ -51,3 +51,4 @@ class Hit(BaseModel):
     dense_rank: int | None = None
     dense_score: float | None = None
     rrf_score: float | None = None
+    relevance: float | None = None
