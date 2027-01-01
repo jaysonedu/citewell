@@ -39,3 +39,7 @@ def default_saved_queries_path() -> Path:
 
 def default_settings_path() -> Path:
     return repo_root() / ".citewell" / "settings.json"
+
+
+def default_recent_questions_path() -> Path:
+    return repo_root() / ".citewell" / "recent-questions.json"

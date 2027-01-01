@@ -30,9 +30,11 @@ from citewell.index import HybridIndex, load_index
 from citewell.paths import (
     default_corpus_dir,
     default_index_dir,
+    default_recent_questions_path,
     default_saved_queries_path,
     default_settings_path,
 )
+from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
 from citewell.rerank import rerank_available
 from citewell.retrieve import (
     RETRIEVAL_MODES,
@@ -295,6 +297,19 @@ def create_saved_query(payload: SavedQueryRequest) -> dict[str, object]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.get("/recent-questions")
+def list_recent_questions() -> dict[str, object]:
+    try:
+        return {"questions": load_recent_questions(default_recent_questions_path())}
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.delete("/recent-questions")
+def clear_recent() -> dict[str, object]:
+    return clear_recent_questions(default_recent_questions_path())
+
+
 @app.delete("/saved-queries/{query_id}")
 def remove_saved_query(query_id: str) -> dict[str, object]:
     try:
@@ -422,6 +437,17 @@ def ask(payload: AskRequest) -> dict[str, object]:
         retrieval["encoder"] = body["encoder"]
         retrieval["index_encoder"] = body["index_encoder"]
         retrieval["aligned"] = body["aligned"]
+    try:
+        record_recent_question(
+            question,
+            mode=mode,
+            k=payload.k,
+            max_per_doc=payload.max_per_doc,
+            tag=selected_tag,
+            path=default_recent_questions_path(),
+        )
+    except ValueError:
+        pass
     return body
 
 
