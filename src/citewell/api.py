@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from citewell.abstain import MIN_CONTENT_COVERAGE
 from citewell.answer import answer_question
 from citewell.catalog import build_catalog, document_payload, get_document, index_is_stale
+from citewell.citations import copy_citation_text, copy_citations_text
 from citewell.collections import intersect_doc_ids, resolve_collection_filter
 from citewell.corpus import load_corpus
 from citewell.embeddings import (
@@ -93,6 +94,12 @@ class ExportRequest(AskRequest):
 
 class SessionExportRequest(BaseModel):
     format: str = "markdown"
+
+
+class CitationCopyRequest(BaseModel):
+    citation: dict[str, object] | None = None
+    citations: list[dict[str, object]] | None = None
+    question: str | None = Field(default=None, max_length=500)
 
 
 class SavedQueryRequest(BaseModel):
@@ -519,6 +526,19 @@ def reset_session() -> dict[str, object]:
 def export_reading_session(payload: SessionExportRequest) -> dict[str, object]:
     try:
         return export_session(payload.format, default_session_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/citation-copy")
+def copy_citations(payload: CitationCopyRequest) -> dict[str, object]:
+    try:
+        if payload.citation is not None:
+            content = copy_citation_text(payload.citation)
+            return {"scope": "citation", "count": 1, "content": content}
+        citations = payload.citations or []
+        content = copy_citations_text(citations, question=payload.question)
+        return {"scope": "answer", "count": len(citations), "content": content}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

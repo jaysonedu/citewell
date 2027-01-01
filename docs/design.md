@@ -14,7 +14,7 @@ Serving splits liveness from readiness. `/live` only proves the process is up. `
 
 The reading room loads holdings from `/catalog`, opens a source note from `/documents/{doc_id}`, and lists retrieval hits with BM25, dense, and fused scores. Citation cards and inspector rows jump to the same reader. Recent lookups stay in session storage so a reviewer can replay a question without retyping it. Saved queries are stored in `.citewell/saved-queries.json` and exposed by `GET /saved-queries`, `POST /saved-queries`, `DELETE /saved-queries/{query_id}`, and `citewell saved`. Saving the same question, mode, and `k` returns the existing record.
 
-Citation export turns an answer payload into markdown, JSON, or plain text. `POST /export` and `citewell export` rerun the lookup, then write the question, answer, and quoted citations. An abstain export says that no citations were returned.
+Citation copy returns clipboard text for one card or for every citation on the current answer. `POST /citation-copy` and `citewell copy` share that formatter. Citation export turns an answer payload into markdown, JSON, or plain text. `POST /export` and `citewell export` rerun the lookup, then write the question, answer, and quoted citations. An abstain export says that no citations were returned.
 
 Document upload accepts a markdown note whose front matter includes a stable `id`. The filename must be a simple `*.md` name. citewell rejects a duplicate filename or document id unless `replace` is set, writes the note into the corpus directory, and rebuilds the hybrid index with the active query encoder. `POST /documents` and `citewell upload` share that path.
 
