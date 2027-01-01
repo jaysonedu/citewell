@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from citewell.answer import answer_question
+from citewell.bibliography import bibliography_from_answer, format_bibliography
 from citewell.bookmarks import delete_bookmark, load_bookmarks, save_bookmark
 from citewell.catalog import (
     build_catalog,
@@ -218,6 +219,34 @@ def _metric_rows(payload: object) -> list[MetricRow]:
         if isinstance(item, dict):
             rows.append(MetricRow(**item))
     return rows
+
+
+def cmd_bibliography(args: argparse.Namespace) -> int:
+    embedder = _resolve(args.embedder)
+    index = load_index(args.index)
+    _selected_tag, tag_doc_ids = resolve_tag_filter(args.tag, args.corpus)
+    _selected_collection, collection_doc_ids = resolve_collection_filter(
+        args.collection, args.corpus
+    )
+    allowed_doc_ids = intersect_doc_ids(tag_doc_ids, collection_doc_ids)
+    result = answer_question(
+        index,
+        args.question,
+        embedder,
+        k=args.k,
+        mode=args.mode,
+        rerank=args.rerank,
+        max_per_doc=args.max_per_doc,
+        allowed_doc_ids=allowed_doc_ids,
+    )
+    payload = result.to_dict()
+    payload["question"] = args.question
+    bibliography = bibliography_from_answer(payload)
+    if args.json:
+        print(json.dumps(bibliography, indent=2))
+        return 0
+    print(format_bibliography(payload))
+    return 0
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
@@ -810,6 +839,22 @@ def build_parser() -> argparse.ArgumentParser:
     _add_shared(status)
     status.add_argument("--corpus", type=Path, default=default_corpus_dir())
     status.set_defaults(func=cmd_status)
+
+    bibliography = sub.add_parser(
+        "bibliography",
+        help="List the sources cited in the current answer",
+    )
+    _add_shared(bibliography)
+    bibliography.add_argument("question")
+    bibliography.add_argument("--k", type=int, default=4)
+    bibliography.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
+    bibliography.add_argument("--rerank", action="store_true")
+    bibliography.add_argument("--max-per-doc", type=int, default=2)
+    bibliography.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    bibliography.add_argument("--tag")
+    bibliography.add_argument("--collection")
+    bibliography.add_argument("--json", action="store_true")
+    bibliography.set_defaults(func=cmd_bibliography)
 
     copy = sub.add_parser("copy", help="Print one citation or the current answer's citations")
     _add_shared(copy)
