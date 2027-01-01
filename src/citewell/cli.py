@@ -35,9 +35,11 @@ from citewell.evaluate import (
     write_eval_report,
 )
 from citewell.export import export_answer
+from citewell.feedback import get_answer_feedback, load_answer_feedback, save_answer_feedback
 from citewell.index import load_index
 from citewell.models import Hit
 from citewell.paths import (
+    default_answer_feedback_path,
     default_bookmarks_path,
     default_citation_style_path,
     default_corpus_dir,
@@ -426,6 +428,37 @@ def cmd_copy(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_feedback(args: argparse.Namespace) -> int:
+    path = args.feedback
+    if args.list:
+        marks = load_answer_feedback(path)
+        if args.json:
+            print(json.dumps({"marks": marks}, indent=2))
+            return 0
+        if not marks:
+            print("No answer feedback.")
+            return 0
+        for item in marks:
+            label = "helpful" if item.get("helpful") else "not helpful"
+            print(f"{label}  {item['question']}")
+        return 0
+    if not args.question:
+        raise ValueError("Question is empty")
+    if args.helpful is None:
+        stored = get_answer_feedback(args.question, path)
+        if args.json:
+            print(json.dumps({"feedback": stored}, indent=2))
+            return 0
+        if stored is None:
+            print("No feedback for that question.")
+            return 0
+        print("helpful" if stored.get("helpful") else "not helpful")
+        return 0
+    record = save_answer_feedback(args.question, args.helpful, path)
+    print("helpful" if record["helpful"] else "not helpful")
+    return 0
+
+
 def cmd_citation_style(args: argparse.Namespace) -> int:
     path = args.citation_style
     if args.style:
@@ -707,6 +740,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     citation_style.add_argument("--json", action="store_true")
     citation_style.set_defaults(func=cmd_citation_style)
+
+    feedback = sub.add_parser("feedback", help="Mark an answer helpful or not helpful")
+    feedback.add_argument("question", nargs="?")
+    feedback.add_argument("--helpful", dest="helpful", action="store_true", default=None)
+    feedback.add_argument("--not-helpful", dest="helpful", action="store_false")
+    feedback.add_argument("--list", action="store_true")
+    feedback.add_argument("--feedback", type=Path, default=default_answer_feedback_path())
+    feedback.add_argument("--json", action="store_true")
+    feedback.set_defaults(func=cmd_feedback)
 
     export = sub.add_parser("export", help="Export an answer and its citations")
     _add_shared(export)
