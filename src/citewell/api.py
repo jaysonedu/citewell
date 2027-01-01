@@ -31,9 +31,11 @@ from citewell.embeddings import (
     resolve_embedder,
 )
 from citewell.export import export_answer
+from citewell.feedback import get_answer_feedback, load_answer_feedback, save_answer_feedback
 from citewell.index import HybridIndex, load_index
 from citewell.passage import locate_passage
 from citewell.paths import (
+    default_answer_feedback_path,
     default_bookmarks_path,
     default_citation_style_path,
     default_corpus_dir,
@@ -132,6 +134,11 @@ class BookmarkRequest(BaseModel):
     snippet: str | None = Field(default=None, max_length=2000)
     start: int | None = Field(default=None, ge=0)
     end: int | None = Field(default=None, ge=0)
+
+
+class AnswerFeedbackRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    helpful: bool
 
 
 @app.middleware("http")
@@ -368,7 +375,18 @@ def create_saved_query(payload: SavedQueryRequest) -> dict[str, object]:
 @app.get("/recent-questions")
 def list_recent_questions() -> dict[str, object]:
     try:
-        return {"questions": load_recent_questions(default_recent_questions_path())}
+        questions = load_recent_questions(default_recent_questions_path())
+        marks = {
+            str(item.get("question") or "").casefold(): item
+            for item in load_answer_feedback(default_answer_feedback_path())
+        }
+        listed = []
+        for item in questions:
+            record = dict(item)
+            mark = marks.get(str(item.get("question") or "").casefold())
+            record["feedback"] = mark
+            listed.append(record)
+        return {"questions": listed}
     except ValueError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -629,7 +647,35 @@ def ask(payload: AskRequest) -> dict[str, object]:
         body["citation_style"] = load_citation_style(default_citation_style_path())["style"]
     except ValueError:
         body["citation_style"] = "card"
+    try:
+        body["feedback"] = get_answer_feedback(question, default_answer_feedback_path())
+    except ValueError:
+        body["feedback"] = None
     return body
+
+
+@app.get("/answer-feedback")
+def read_answer_feedback(
+    question: str | None = Query(default=None, max_length=500),
+) -> dict[str, object]:
+    try:
+        if question is None or not str(question).strip():
+            return {"marks": load_answer_feedback(default_answer_feedback_path())}
+        return {"feedback": get_answer_feedback(question, default_answer_feedback_path())}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.put("/answer-feedback")
+def update_answer_feedback(payload: AnswerFeedbackRequest) -> dict[str, object]:
+    try:
+        return save_answer_feedback(
+            payload.question,
+            payload.helpful,
+            default_answer_feedback_path(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/session")

@@ -55,3 +55,7 @@ def default_bookmarks_path() -> Path:
 
 def default_citation_style_path() -> Path:
     return repo_root() / ".citewell" / "citation-style.json"
+
+
+def default_answer_feedback_path() -> Path:
+    return repo_root() / ".citewell" / "answer-feedback.json"

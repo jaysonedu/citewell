@@ -325,6 +325,27 @@ function renderSources(sources) {
   return `<ul class="source-list">${items}</ul>`;
 }
 
+function feedbackMark(payload) {
+  const mark = payload && payload.feedback;
+  if (!mark || typeof mark.helpful !== "boolean") {
+    return "";
+  }
+  return mark.helpful ? "Marked helpful." : "Marked not helpful.";
+}
+
+function renderFeedbackControls(payload) {
+  const mark = feedbackMark(payload);
+  const helpful = payload && payload.feedback && payload.feedback.helpful === true;
+  const unhelpful = payload && payload.feedback && payload.feedback.helpful === false;
+  return `
+    <div class="answer-feedback">
+      <button type="button" class="text-link${helpful ? " is-marked" : ""}" data-feedback="helpful">Helpful</button>
+      <button type="button" class="text-link${unhelpful ? " is-marked" : ""}" data-feedback="not-helpful">Not helpful</button>
+      <p class="hint" id="feedback-mark">${escapeHtml(mark || "Mark this answer helpful or not.")}</p>
+    </div>
+  `;
+}
+
 function renderAnswer(payload) {
   answerPanel.classList.remove("empty");
   answerPanel.classList.toggle("abstain", Boolean(payload.abstained));
@@ -336,6 +357,7 @@ function renderAnswer(payload) {
       <h2>Abstain</h2>
       <p class="abstain-copy">${escapeHtml(payload.answer)}</p>
       <p class="hint">${escapeHtml(encoder)}${escapeHtml(coverage)}</p>
+      ${renderFeedbackControls(payload)}
     `;
     renderRetrievalMeta(payload);
     renderInspector(payload.hits || (payload.retrieval && payload.retrieval.hits) || []);
@@ -353,6 +375,7 @@ function renderAnswer(payload) {
     ${renderSources(payload.sources || [])}
     ${passages}
     <p class="hint">${escapeHtml(encoder)}${escapeHtml(grounded)}</p>
+    ${renderFeedbackControls(payload)}
   `;
   renderRetrievalMeta(payload);
   renderInspector(payload.hits || (payload.retrieval && payload.retrieval.hits) || []);
@@ -505,13 +528,21 @@ function renderHistory() {
   }
   historyEl.innerHTML = history
     .map(
-      (item, index) => `
+      (item, index) => {
+        const mark =
+          item.feedback && typeof item.feedback.helpful === "boolean"
+            ? item.feedback.helpful
+              ? " · helpful"
+              : " · not helpful"
+            : "";
+        return `
         <li>
           <button type="button" class="text-link history-item" data-history-index="${index}">
-            ${escapeHtml(item.question)}
+            ${escapeHtml(item.question)}${escapeHtml(mark)}
           </button>
         </li>
-      `
+      `;
+      },
     )
     .join("");
 }
@@ -1220,6 +1251,34 @@ if (copyCitationsEl) {
 }
 
 document.body.addEventListener("click", (event) => {
+  const feedbackButton = event.target.closest("[data-feedback]");
+  if (feedbackButton) {
+    if (!lastAnswer || !lastAnswer.question) {
+      setStatus("Look up a question before marking the answer.", true);
+      return;
+    }
+    fetch("/answer-feedback", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        question: lastAnswer.question,
+        helpful: feedbackButton.dataset.feedback === "helpful",
+      }),
+    })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) {
+          const detail = payload.detail || "Could not save that mark.";
+          throw new Error(typeof detail === "string" ? detail : "Could not save that mark.");
+        }
+        lastAnswer.feedback = payload;
+        renderAnswer(lastAnswer);
+        await loadRecentQuestions();
+        setStatus(payload.helpful ? "Marked this answer helpful." : "Marked this answer not helpful.");
+      })
+      .catch((error) => setStatus(error.message, true));
+    return;
+  }
   const copyOne = event.target.closest("[data-copy-citation]");
   if (copyOne) {
     const citation = ((lastAnswer && lastAnswer.citations) || [])[Number(copyOne.dataset.copyCitation)];

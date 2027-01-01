@@ -317,6 +317,24 @@ button:disabled {
   margin-top: 16px;
 }
 
+.answer-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.answer-feedback .hint {
+  margin: 0;
+  flex: 1 0 100%;
+}
+
+.answer-feedback .is-marked {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .answer-panel.abstain {
   border-left: 3px solid var(--oxblood);
   background: var(--paper-deep);
