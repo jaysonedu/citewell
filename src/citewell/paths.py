@@ -43,3 +43,7 @@ def default_settings_path() -> Path:
 
 def default_recent_questions_path() -> Path:
     return repo_root() / ".citewell" / "recent-questions.json"
+
+
+def default_session_path() -> Path:
+    return repo_root() / ".citewell" / "session.json"
