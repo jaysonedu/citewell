@@ -1,6 +1,7 @@
 ---
 id: evaluation
 title: Evaluating retrieval and citations
+tags: [evaluation]
 ---
 
 A retrieval eval set is a list of questions, each with one or more gold document ids. After retrieval, Recall@k is the fraction of questions for which at least one gold document appears in the top `k` chunks. Mean reciprocal rank, or MRR, averages `1 / rank` of the first gold document, and contributes zero if no gold document appears. Citation hit rate is the fraction of answered questions whose citation list includes a gold document id.

@@ -1,6 +1,7 @@
 ---
 id: citations
 title: Citation policy for grounded answers
+tags: [citations]
 ---
 
 Every citewell answer returns citations. A citation names the document id, the document title, the chunk id, and a quoted snippet taken from the retrieved text. The snippet is a supporting sentence or a short window around the query terms, not a paraphrase invented by the generator. If retrieval returns nothing, the answer says so and the citation list is empty.

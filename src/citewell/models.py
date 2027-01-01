@@ -12,6 +12,7 @@ class Document(BaseModel):
     title: str
     path: str
     text: str
+    tags: list[str] = Field(default_factory=list)
 
 
 class Chunk(BaseModel):

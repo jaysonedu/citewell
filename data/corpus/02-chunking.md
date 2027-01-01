@@ -1,6 +1,7 @@
 ---
 id: chunking
 title: Chunking with overlap and source spans
+tags: [indexing, chunking]
 ---
 
 Retrievers score passages, not entire manuals. Chunking splits each document into windows that are long enough to carry an argument and short enough to rank. citewell uses a word window with configurable size and overlap. Size is the maximum number of tokens in a chunk. Overlap is how many tokens from the previous window are repeated at the start of the next one.

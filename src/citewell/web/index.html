@@ -91,6 +91,12 @@
               <input id="rerank" name="rerank" type="checkbox" />
               <span>Rerank</span>
             </label>
+            <label class="control">
+              <span>Tag</span>
+              <select id="ask-tag" name="tag">
+                <option value="">All notes</option>
+              </select>
+            </label>
           </div>
           <div class="actions">
             <button type="submit" id="ask-button">Look up</button>
@@ -143,6 +149,10 @@
             placeholder="Filter holdings"
             autocomplete="off"
           />
+          <label class="sr-only" for="holdings-tag">Filter holdings by tag</label>
+          <select id="holdings-tag">
+            <option value="">All tags</option>
+          </select>
           <ol id="holdings"></ol>
           <p id="holdings-empty" class="empty-copy" hidden>No holdings match that filter.</p>
           <form id="upload-form" class="upload-form">
@@ -153,7 +163,7 @@
               id="upload-text"
               name="text"
               rows="5"
-              placeholder="---&#10;id: desk-notes&#10;title: Desk notes&#10;---&#10;&#10;A short note."
+              placeholder="---&#10;id: desk-notes&#10;title: Desk notes&#10;tags: [desk]&#10;---&#10;&#10;A short note."
               required
             ></textarea>
             <button type="submit">Upload and reindex</button>

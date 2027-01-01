@@ -107,6 +107,7 @@ textarea {
 
 textarea:focus,
 .holdings input:focus,
+.holdings select:focus,
 .control select:focus {
   outline: 2px solid var(--oxblood);
   outline-offset: 2px;
@@ -461,7 +462,8 @@ button:disabled {
   font: inherit;
 }
 
-.holdings input {
+.holdings input,
+.holdings select {
   width: 100%;
   margin: 0 0 12px;
   padding: 8px 10px;
@@ -469,6 +471,14 @@ button:disabled {
   background: var(--card);
   color: var(--ink);
   font: inherit;
+}
+
+.holding-tags {
+  display: block;
+  color: var(--ink-soft);
+  font-family: "Segoe UI", "Gill Sans", sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
 }
 
 .saved ol,
