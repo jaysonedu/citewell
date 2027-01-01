@@ -44,6 +44,7 @@ const askTagEl = document.getElementById("ask-tag");
 const holdingsTagEl = document.getElementById("holdings-tag");
 const askCollectionEl = document.getElementById("ask-collection");
 const holdingsCollectionEl = document.getElementById("holdings-collection");
+const exportCatalogEl = document.getElementById("export-catalog");
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
 let catalogCollections = [];
@@ -793,6 +794,36 @@ async function downloadSessionExport(format) {
 if (exportSessionEl) {
   exportSessionEl.addEventListener("click", () => {
     downloadSessionExport("markdown");
+  });
+}
+
+async function downloadCatalogExport(format) {
+  const params = new URLSearchParams({ format });
+  if (holdingsTagEl && holdingsTagEl.value) {
+    params.set("tag", holdingsTagEl.value);
+  }
+  if (holdingsCollectionEl && holdingsCollectionEl.value) {
+    params.set("collection", holdingsCollectionEl.value);
+  }
+  const response = await fetch(`/catalog-export?${params.toString()}`);
+  const payload = await response.json();
+  if (!response.ok) {
+    const detail = payload.detail || "Could not export the catalog.";
+    setStatus(typeof detail === "string" ? detail : "Could not export the catalog.", true);
+    return;
+  }
+  const blob = new Blob([payload.content], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = payload.filename || "citewell-catalog.md";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+if (exportCatalogEl) {
+  exportCatalogEl.addEventListener("click", () => {
+    downloadCatalogExport("markdown");
   });
 }
 
