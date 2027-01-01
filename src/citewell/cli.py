@@ -44,6 +44,7 @@ from citewell.paths import (
     default_settings_path,
 )
 from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
+from citewell.replace import replace_document
 from citewell.retrieve import ingest_and_index
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
 from citewell.session import clear_session, export_session, load_session, record_session_lookup
@@ -333,6 +334,24 @@ def cmd_settings(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_replace(args: argparse.Namespace) -> int:
+    text = args.path.read_text(encoding="utf-8")
+    embedder = _resolve(args.embedder)
+    result = replace_document(
+        args.corpus,
+        args.index,
+        doc_id=args.doc_id,
+        text=text,
+        embedder=embedder,
+        filename=args.filename,
+    )
+    print(
+        f"replaced {result['doc_id']} as {result['filename']} "
+        f"and reindexed {result['chunks']} chunks"
+    )
+    return 0
+
+
 def cmd_upload(args: argparse.Namespace) -> int:
     text = args.path.read_text(encoding="utf-8")
     embedder = _resolve(args.embedder)
@@ -532,6 +551,14 @@ def build_parser() -> argparse.ArgumentParser:
     upload.add_argument("--corpus", type=Path, default=default_corpus_dir())
     upload.add_argument("--replace", action="store_true")
     upload.set_defaults(func=cmd_upload)
+
+    replace = sub.add_parser("replace", help="Replace an existing note and rebuild the index")
+    _add_shared(replace)
+    replace.add_argument("doc_id")
+    replace.add_argument("path", type=Path)
+    replace.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    replace.add_argument("--filename")
+    replace.set_defaults(func=cmd_replace)
 
     catalog = sub.add_parser("catalog", help="List corpus documents, hashes, and chunk counts")
     catalog.add_argument("--corpus", type=Path, default=default_corpus_dir())

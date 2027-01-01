@@ -30,6 +30,9 @@ const exportSessionEl = document.getElementById("export-session");
 const copyCitationsEl = document.getElementById("copy-citations");
 let lastAnswer = null;
 const uploadFormEl = document.getElementById("upload-form");
+const replaceFormEl = document.getElementById("replace-form");
+const replaceTextEl = document.getElementById("replace-text");
+let openNote = null;
 const uploadFilenameEl = document.getElementById("upload-filename");
 const uploadTextEl = document.getElementById("upload-text");
 const settingsFormEl = document.getElementById("settings-form");
@@ -179,6 +182,19 @@ function renderEmptyInspector() {
 function renderEmptyReader() {
   readerEl.classList.add("empty");
   readerEl.innerHTML = `<p class="empty-copy">Choose a holding or a citation to open the source note.</p>`;
+  openNote = null;
+  if (replaceFormEl) {
+    replaceFormEl.hidden = true;
+  }
+}
+
+function noteMarkdown(payload) {
+  const tags = (payload.tags || []).join(", ");
+  const collection = payload.collection ? `collection: ${payload.collection}\n` : "";
+  return (
+    `---\nid: ${payload.doc_id}\ntitle: ${payload.title}\n` +
+    `tags: [${tags}]\n${collection}---\n\n${payload.text || ""}`
+  );
 }
 
 function formatScore(value) {
@@ -513,12 +529,21 @@ async function openDocument(docId, passage = null) {
       <h3>${escapeHtml(payload.title)}</h3>
       ${renderReaderText(payload.text || "", payload.highlight)}
     `;
+    openNote = payload;
+    if (replaceFormEl && replaceTextEl) {
+      replaceFormEl.hidden = false;
+      replaceTextEl.value = noteMarkdown(payload);
+    }
     const mark = document.getElementById("supporting-passage");
     if (mark) {
       mark.scrollIntoView({ block: "center" });
     }
   } catch (error) {
     readerEl.innerHTML = `<p class="empty-copy">${escapeHtml(error.message)}</p>`;
+    openNote = null;
+    if (replaceFormEl) {
+      replaceFormEl.hidden = true;
+    }
   }
 }
 
@@ -823,6 +848,31 @@ settingsFormEl.addEventListener("submit", async (event) => {
   applySettings(payload);
   setStatus("Settings saved.");
 });
+
+if (replaceFormEl) {
+  replaceFormEl.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!openNote || !openNote.doc_id) {
+      setStatus("Open a note before replacing it.", true);
+      return;
+    }
+    const response = await fetch(`/documents/${encodeURIComponent(openNote.doc_id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: replaceTextEl.value }),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      const detail = payload.detail || "Could not replace that note.";
+      setStatus(typeof detail === "string" ? detail : "Could not replace that note.", true);
+      return;
+    }
+    setStatus(`Replaced ${payload.title} and rebuilt the index.`);
+    await loadHoldings();
+    loadHealth();
+    openDocument(payload.doc_id);
+  });
+}
 
 uploadFormEl.addEventListener("submit", async (event) => {
   event.preventDefault();

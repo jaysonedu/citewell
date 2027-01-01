@@ -39,6 +39,7 @@ from citewell.paths import (
     default_settings_path,
 )
 from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
+from citewell.replace import replace_document
 from citewell.rerank import rerank_available
 from citewell.retrieve import (
     RETRIEVAL_MODES,
@@ -86,6 +87,11 @@ class UploadRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=80)
     text: str = Field(min_length=1)
     replace: bool = False
+
+
+class ReplaceRequest(BaseModel):
+    text: str = Field(min_length=1)
+    filename: str | None = Field(default=None, max_length=80)
 
 
 class ExportRequest(AskRequest):
@@ -355,6 +361,28 @@ def create_document(payload: UploadRequest) -> dict[str, object]:
             embedder=embedder,
             replace=payload.replace,
         )
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    reset_runtime()
+    return result
+
+
+@app.put("/documents/{doc_id}")
+def update_document(doc_id: str, payload: ReplaceRequest) -> dict[str, object]:
+    try:
+        _index, embedder = get_runtime()
+        result = replace_document(
+            default_corpus_dir(),
+            default_index_dir(),
+            doc_id=doc_id,
+            text=payload.text,
+            embedder=embedder,
+            filename=payload.filename,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except FileExistsError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
