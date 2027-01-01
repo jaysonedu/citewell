@@ -144,6 +144,21 @@ The default was chosen on this same 38-question set, so expect some loss of reca
 
 Abstain accuracy stays at 1.000. With the reranker and the 0.65 cutoff together, citation hit rate is 1.000 and citation precision is 0.722. The weights were checked against this same eval set.
 
+### Retrieval ablation
+
+`citewell ablate` runs eight configurations through the full answer path on the same index and reports deltas against hybrid. Use `--config bm25 --config rerank` to narrow it, `--markdown` for a table, and `--json PATH` to save it. The reading room runs the same comparison.
+
+| config | R@k | MRR | cite | prec | cited | abstain |
+| --- | --- | --- | --- | --- | --- | --- |
+| hybrid | 0.974 | 0.819 | 0.974 | 0.342 | 5.00 | 1.000 |
+| bm25 | 1.000 (+0.026) | 0.906 (+0.087) | 1.000 (+0.026) | 0.347 (+0.005) | 5.00 | 1.000 |
+| dense | 0.895 (-0.079) | 0.785 (-0.034) | 0.895 (-0.079) | 0.300 (-0.042) | 4.74 | 0.955 |
+| one-per-doc | 0.974 (+0.000) | 0.819 (+0.000) | 0.974 (+0.000) | 0.232 (-0.111) | 5.00 | 1.000 |
+| no-cap | 0.974 (+0.000) | 0.819 (+0.000) | 0.974 (+0.000) | 0.347 (+0.005) | 5.00 | 1.000 |
+| cutoff | 0.974 (+0.000) | 0.830 (+0.011) | 0.974 (+0.000) | 0.702 (+0.360) | 2.45 | 1.000 |
+| rerank | 1.000 (+0.026) | 0.910 (+0.091) | 1.000 (+0.026) | 0.353 (+0.011) | 5.00 | 1.000 |
+| rerank+cutoff | 1.000 (+0.026) | 0.912 (+0.093) | 1.000 (+0.026) | 0.722 (+0.380) | 2.45 | 1.000 |
+
 ## API
 
 | method | path | purpose |
@@ -165,6 +180,7 @@ Abstain accuracy stays at 1.000. With the reranker and the 0.65 cutoff together,
 | `PUT` | `/documents/{doc_id}` | Replace an existing note, keeping its id, then rebuild the index |
 | `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid", "max_per_doc": 2, "tag": "retrieval", "collection": "retrieval" }` → answer, citations, grouped sources, bibliography, retrieval debug, or an abstain payload |
 | `POST` | `/bibliography` | Same lookup fields as `/ask` → bibliography of sources cited in the current answer |
+| `GET` | `/ablation` | `?k=5&config=rerank` → comparison of retrieval configurations on the eval set |
 | `POST` | `/citation-copy` | `{ "citation": { ... } }` or `{ "question": "...", "citations": [ ... ] }` → clipboard text for one citation or the current answer's citations, using the session citation style |
 | `GET` | `/citation-style` | Citation style kept for the current reading session |
 | `PUT` | `/citation-style` | `{ "style": "apa" }` → keep `card`, `apa`, `mla`, or `chicago` for this session |
@@ -219,6 +235,7 @@ Controls:
 - list the sources cited in the current answer as a bibliography
 - drop loosely related passages with a relevance cutoff
 - reorder passages with the offline passage reranker
+- compare retrieval configurations with an ablation table
 - markdown and JSON export of the current answer and its citations
 - session export of every lookup in the current reading session
 - catalog export of holdings with titles, tags, collections, and SHA-256 hashes
