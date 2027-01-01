@@ -328,6 +328,7 @@ def evaluate_cutoff(
     cutoff: float,
     k: int = 5,
     rerank: bool = False,
+    passage_rerank: bool = False,
 ) -> dict[str, float]:
     """Compare citation quality with and without a relevance cutoff."""
     scored = answerable_questions(questions)
@@ -337,7 +338,8 @@ def evaluate_cutoff(
     for item in scored:
         gold = set(item.gold_doc_ids)
         result = answer_question(
-            index, item.question, embedder, k=k, rerank=rerank, cutoff=cutoff
+            index, item.question, embedder, k=k, rerank=rerank, cutoff=cutoff,
+            passage_rerank=passage_rerank,
         )
         cited = [citation.doc_id for citation in result.citations]
         hits += citation_hit(cited, gold)
@@ -365,6 +367,64 @@ def format_cutoff_table(rows: list[dict[str, float]]) -> str:
             f"{row['cutoff']:<8.2f} {row['k']:3d} {row['citation_hit_rate']:7.3f} "
             f"{row['citation_precision']:7.3f} {row['mean_citations']:7.2f} "
             f"{row['mean_dropped']:8.2f}"
+        )
+    return "\n".join(lines)
+
+
+def evaluate_passage_rerank(
+    index: HybridIndex,
+    embedder: Embedder,
+    questions: list[EvalQuestion],
+    *,
+    k: int = 5,
+) -> list[dict[str, object]]:
+    """Compare hybrid retrieval with and without the offline passage reranker."""
+    rows: list[dict[str, object]] = []
+    for split in ("answerable", "handbook", "paraphrase"):
+        scored = questions_for_split(questions, split)
+        if not scored:
+            continue
+        for enabled in (False, True):
+            recalls, mrrs = [], []
+            correct = 0
+            for item in scored:
+                gold = set(item.gold_doc_ids)
+                result = answer_question(
+                    index, item.question, embedder, k=k, passage_rerank=enabled
+                )
+                doc_ids = _unique_doc_ids([hit.chunk.doc_id for hit in result.hits])
+                recalls.append(recall_at_k(doc_ids, gold, k))
+                mrrs.append(mrr_score(doc_ids, gold))
+                correct += 0 if result.abstained else 1
+            n = len(scored)
+            row: dict[str, object] = {
+                "split": split,
+                "passage_rerank": enabled,
+                "n": n,
+                "recall_at_k": sum(recalls) / n,
+                "mrr": sum(mrrs) / n,
+                "abstain_accuracy": None,
+            }
+            if split == "answerable":
+                for item in unanswerable_questions(questions):
+                    result = answer_question(
+                        index, item.question, embedder, k=k, passage_rerank=enabled
+                    )
+                    correct += 1 if result.abstained else 0
+                row["abstain_accuracy"] = correct / len(questions)
+            rows.append(row)
+    return rows
+
+
+def format_rerank_table(rows: list[dict[str, object]]) -> str:
+    header = f"{'split':<12} {'rerank':<8} {'n':>3} {'R@k':>7} {'MRR':>7} {'abstain':>8}"
+    lines = ["Passage reranker", header, "-" * len(header)]
+    for row in rows:
+        accuracy = row["abstain_accuracy"]
+        lines.append(
+            f"{row['split']:<12} {'on' if row['passage_rerank'] else 'off':<8} {row['n']:3d} "
+            f"{row['recall_at_k']:7.3f} {row['mrr']:7.3f} "
+            + ("     n/a" if accuracy is None else f"{accuracy:8.3f}")
         )
     return "\n".join(lines)
 
