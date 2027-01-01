@@ -17,6 +17,7 @@ from citewell.catalog import (
     validate_corpus,
 )
 from citewell.catalog_export import export_catalog
+from citewell.citation_style import load_citation_style, save_citation_style
 from citewell.citations import copy_citation_text, copy_citations_text, format_citations
 from citewell.collections import intersect_doc_ids, resolve_collection_filter
 from citewell.embeddings import (
@@ -38,6 +39,7 @@ from citewell.index import load_index
 from citewell.models import Hit
 from citewell.paths import (
     default_bookmarks_path,
+    default_citation_style_path,
     default_corpus_dir,
     default_eval_path,
     default_index_dir,
@@ -413,13 +415,27 @@ def cmd_copy(args: argparse.Namespace) -> int:
         allowed_doc_ids=allowed_doc_ids,
     )
     citations = result.citations
+    style = args.style or str(load_citation_style(args.citation_style)["style"])
     if args.index_number is not None:
         if args.index_number < 1 or args.index_number > len(citations):
             raise ValueError(f"Citation index out of range: {args.index_number}")
-        content = copy_citation_text(citations[args.index_number - 1])
+        content = copy_citation_text(citations[args.index_number - 1], style=style)
     else:
-        content = copy_citations_text(citations, question=args.question)
+        content = copy_citations_text(citations, question=args.question, style=style)
     print(content)
+    return 0
+
+
+def cmd_citation_style(args: argparse.Namespace) -> int:
+    path = args.citation_style
+    if args.style:
+        saved = save_citation_style(args.style, path)
+    else:
+        saved = load_citation_style(path)
+    if args.json:
+        print(json.dumps(saved, indent=2))
+        return 0
+    print(saved["style"])
     return 0
 
 
@@ -675,7 +691,22 @@ def build_parser() -> argparse.ArgumentParser:
     copy.add_argument("--corpus", type=Path, default=default_corpus_dir())
     copy.add_argument("--tag")
     copy.add_argument("--collection")
+    copy.add_argument("--style", choices=["card", "apa", "mla", "chicago"])
+    copy.add_argument("--citation-style", type=Path, default=default_citation_style_path())
     copy.set_defaults(func=cmd_copy)
+
+    citation_style = sub.add_parser(
+        "citation-style",
+        help="Show or set the citation style kept for the reading session",
+    )
+    citation_style.add_argument("style", nargs="?", choices=["card", "apa", "mla", "chicago"])
+    citation_style.add_argument(
+        "--citation-style",
+        type=Path,
+        default=default_citation_style_path(),
+    )
+    citation_style.add_argument("--json", action="store_true")
+    citation_style.set_defaults(func=cmd_citation_style)
 
     export = sub.add_parser("export", help="Export an answer and its citations")
     _add_shared(export)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from citewell.citation_style import DEFAULT_CITATION_STYLE, normalize_citation_style
 from citewell.models import Citation, Hit
 
 
@@ -29,13 +30,23 @@ def _citation_fields(item: Citation | dict[str, object]) -> tuple[str, str, str,
     return title, doc_id, chunk_id, snippet
 
 
-def copy_citation_text(item: Citation | dict[str, object]) -> str:
+def copy_citation_text(
+    item: Citation | dict[str, object],
+    style: str | None = None,
+) -> str:
     """Clipboard text for one citation card."""
     title, doc_id, chunk_id, snippet = _citation_fields(item)
     snippet = snippet.replace("\n", " ").strip()
     if not snippet:
         raise ValueError("Citation snippet is empty")
+    chosen = normalize_citation_style(style or DEFAULT_CITATION_STYLE)
     source = f"{doc_id} / {chunk_id}" if chunk_id else doc_id
+    if chosen == "apa":
+        return f'{title} ({doc_id}). "{snippet}"'
+    if chosen == "mla":
+        return f'"{snippet}." {title}.'
+    if chosen == "chicago":
+        return f'"{snippet}." {title} ({source}).'
     return f"{title} ({source})\n\"{snippet}\""
 
 
@@ -43,13 +54,14 @@ def copy_citations_text(
     citations: list[Citation] | list[dict[str, object]],
     *,
     question: str | None = None,
+    style: str | None = None,
 ) -> str:
     """Clipboard text for the current answer's citations."""
     items = [item for item in citations if item]
     if not items:
         heading = f"{question.strip()}\n\n" if question and question.strip() else ""
         return f"{heading}No citations."
-    blocks = [copy_citation_text(item) for item in items]
+    blocks = [copy_citation_text(item, style=style) for item in items]
     body = "\n\n".join(blocks)
     if question and question.strip():
         return f"{question.strip()}\n\n{body}"

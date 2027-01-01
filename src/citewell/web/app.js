@@ -52,6 +52,8 @@ const sourceSearchEmptyEl = document.getElementById("source-search-empty");
 const bookmarkPassageEl = document.getElementById("bookmark-passage");
 const bookmarksEl = document.getElementById("bookmarks");
 const bookmarksEmptyEl = document.getElementById("bookmarks-empty");
+const citationStyleEl = document.getElementById("citation-style");
+let citationStyle = "card";
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
 let catalogCollections = [];
@@ -143,12 +145,21 @@ function renderEmptyCitations() {
   }
 }
 
-function citationCopyText(citation) {
+function citationCopyText(citation, style = citationStyle) {
   const title = citation.title || citation.doc_id || "Untitled";
   const source = citation.chunk_id
     ? `${citation.doc_id} / ${citation.chunk_id}`
     : citation.doc_id || "";
   const snippet = String(citation.snippet || "").replace(/\s+/g, " ").trim();
+  if (style === "apa") {
+    return `${title} (${citation.doc_id || ""}). "${snippet}"`;
+  }
+  if (style === "mla") {
+    return `"${snippet}." ${title}.`;
+  }
+  if (style === "chicago") {
+    return `"${snippet}." ${title} (${source}).`;
+  }
   return `${title} (${source})\n"${snippet}"`;
 }
 
@@ -373,6 +384,7 @@ function renderCitations(citations, abstained = false) {
             </button>
           </h3>
           <blockquote>“${escapeHtml(citation.snippet)}”</blockquote>
+          <p class="styled-citation">${escapeHtml(citationCopyText(citation))}</p>
           <p class="card-scores">${escapeHtml(scoreLine(citation))}</p>
           <p class="card-actions">
             <button type="button" class="text-link" data-copy-citation="${index}">Copy citation</button>
@@ -819,6 +831,12 @@ async function submitQuestion() {
       aligned: payload.aligned,
     });
     lastAnswer = payload;
+    if (payload.citation_style) {
+      citationStyle = payload.citation_style;
+      if (citationStyleEl) {
+        citationStyleEl.value = citationStyle;
+      }
+    }
     renderAnswer(payload);
     renderCitations(payload.citations || [], Boolean(payload.abstained));
     if (exportActionsEl) {
@@ -1024,6 +1042,48 @@ function applySettings(settings) {
   settingsKEl.value = String(readingSettings.k);
   settingsMaxPerDocEl.value = String(readingSettings.max_per_doc);
   settingsRerankEl.checked = readingSettings.rerank;
+}
+
+function applyCitationStyle(style) {
+  citationStyle = style || "card";
+  if (citationStyleEl) {
+    citationStyleEl.value = citationStyle;
+  }
+  if (lastAnswer) {
+    renderAnswer(lastAnswer);
+    renderCitations(lastAnswer.citations || [], Boolean(lastAnswer.abstained));
+  }
+}
+
+async function loadCitationStyle() {
+  try {
+    const response = await fetch("/citation-style");
+    if (!response.ok) {
+      throw new Error("Could not load the citation style.");
+    }
+    const payload = await response.json();
+    applyCitationStyle(payload.style || "card");
+  } catch (error) {
+    setStatus(error.message, true);
+  }
+}
+
+if (citationStyleEl) {
+  citationStyleEl.addEventListener("change", async () => {
+    const response = await fetch("/citation-style", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ style: citationStyleEl.value }),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      const detail = payload.detail || "Could not save the citation style.";
+      setStatus(typeof detail === "string" ? detail : "Could not save the citation style.", true);
+      return;
+    }
+    applyCitationStyle(payload.style || citationStyleEl.value);
+    setStatus(`Citation style set to ${citationStyle}.`);
+  });
 }
 
 async function loadSettings() {
@@ -1290,4 +1350,5 @@ loadHealth();
 loadSavedQueries();
 loadRecentQuestions();
 loadBookmarks();
+loadCitationStyle();
 loadSettings();
