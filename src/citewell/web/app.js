@@ -60,6 +60,9 @@ const clearSourceNoteEl = document.getElementById("clear-source-note");
 const relatedSourcesPanelEl = document.getElementById("related-sources-panel");
 const relatedSourcesEl = document.getElementById("related-sources");
 const relatedSourcesEmptyEl = document.getElementById("related-sources-empty");
+const readingOutlinePanelEl = document.getElementById("reading-outline-panel");
+const readingOutlineEl = document.getElementById("reading-outline");
+const readingOutlineEmptyEl = document.getElementById("reading-outline-empty");
 let citationStyle = "card";
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
@@ -218,6 +221,70 @@ function renderEmptyReader() {
   clearSourceSearch();
   clearSourceNoteForm();
   clearRelatedSources();
+  clearReadingOutline();
+}
+
+function clearReadingOutline() {
+  if (readingOutlinePanelEl) {
+    readingOutlinePanelEl.hidden = true;
+  }
+  if (readingOutlineEl) {
+    readingOutlineEl.innerHTML = "";
+  }
+  if (readingOutlineEmptyEl) {
+    readingOutlineEmptyEl.hidden = true;
+  }
+}
+
+function renderReadingOutline(sections, docId) {
+  const items = sections || [];
+  if (readingOutlinePanelEl) {
+    readingOutlinePanelEl.hidden = false;
+  }
+  if (readingOutlineEl) {
+    readingOutlineEl.innerHTML = items
+      .map(
+        (section) => `
+          <li>
+            <button
+              type="button"
+              class="text-link"
+              data-doc-id="${escapeHtml(docId)}"
+              data-start="${escapeHtml(String(section.start ?? ""))}"
+              data-end="${escapeHtml(String(section.end ?? ""))}"
+              data-snippet=""
+            >
+              ${escapeHtml(section.title || `Section ${section.index}`)}
+            </button>
+          </li>
+        `,
+      )
+      .join("");
+  }
+  if (readingOutlineEmptyEl) {
+    readingOutlineEmptyEl.hidden = items.length > 0;
+  }
+}
+
+async function loadReadingOutline(docId) {
+  if (!docId) {
+    clearReadingOutline();
+    return;
+  }
+  try {
+    const response = await fetch(`/documents/${encodeURIComponent(docId)}/outline`);
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.detail || "Could not load the reading outline.");
+    }
+    renderReadingOutline(payload.sections || [], docId);
+  } catch (error) {
+    renderReadingOutline([], docId);
+    if (readingOutlineEmptyEl) {
+      readingOutlineEmptyEl.hidden = false;
+      readingOutlineEmptyEl.textContent = error.message;
+    }
+  }
 }
 
 function clearRelatedSources() {
@@ -722,6 +789,7 @@ async function openDocument(docId, passage = null) {
     }
     showSourceSearch();
     showSourceNote(payload.source_note);
+    await loadReadingOutline(payload.doc_id);
     await loadRelatedSources(payload.doc_id);
     if (bookmarkPassageEl) {
       bookmarkPassageEl.hidden = !(payload.highlight && payload.highlight.start != null);
@@ -742,6 +810,7 @@ async function openDocument(docId, passage = null) {
     clearSourceSearch();
     clearSourceNoteForm();
     clearRelatedSources();
+    clearReadingOutline();
   }
 }
 

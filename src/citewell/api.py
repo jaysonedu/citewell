@@ -33,6 +33,7 @@ from citewell.embeddings import (
 from citewell.export import export_answer
 from citewell.feedback import get_answer_feedback, load_answer_feedback, save_answer_feedback
 from citewell.index import HybridIndex, load_index
+from citewell.outline import build_outline
 from citewell.passage import locate_passage
 from citewell.paths import (
     default_answer_feedback_path,
@@ -522,6 +523,20 @@ def related_documents(
     result["index_encoder"] = index.encoder_name
     result["aligned"] = encoders_aligned(encoder, index.encoder_name)
     return result
+
+
+@app.get("/documents/{doc_id}/outline")
+def document_outline(doc_id: str) -> dict[str, object]:
+    try:
+        document = get_document(doc_id, default_corpus_dir())
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    outline = build_outline(document.text)
+    return {
+        "doc_id": document.doc_id,
+        "title": document.title,
+        **outline,
+    }
 
 
 @app.get("/documents/{doc_id}/search")
