@@ -67,3 +67,7 @@ The eval file also includes paraphrase questions that avoid handbook wording, pl
 ## Ablation
 
 `citewell ablate` and `GET /ablation` evaluate each configuration through `answer_question` on the persisted index, so citation and abstain metrics exist for every mode. The hybrid baseline is always included. The best configuration is the one with the highest MRR, with citation precision breaking ties.
+
+## Unanswered questions
+
+`/ask` and `citewell ask` log abstentions in `.citewell/unanswered.json`, up to 100 distinct questions. Repeats that differ only in case or punctuation raise the count. Each entry keeps coverage, the reason, question terms absent from the retrieved passages, and the closest note. A later successful answer to the same question removes it. Export and bibliography lookups do not add to the count.

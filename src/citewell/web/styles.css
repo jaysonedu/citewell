@@ -743,3 +743,35 @@ button:disabled {
 .desk {
   min-width: 0;
 }
+
+#unanswered {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+#unanswered li {
+  margin-top: 12px;
+}
+
+.unanswered-gaps,
+.unanswered-meta {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+.unanswered-gaps[hidden] {
+  display: none;
+}
+
+.unanswered-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 4px;
+  font-size: 0.9rem;
+}
+
+#clear-unanswered {
+  margin-top: 10px;
+}

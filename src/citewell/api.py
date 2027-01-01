@@ -48,6 +48,7 @@ from citewell.paths import (
     default_session_path,
     default_settings_path,
     default_source_notes_path,
+    default_unanswered_path,
 )
 from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
 from citewell.related import DEFAULT_LIMIT as RELATED_DEFAULT_LIMIT
@@ -73,6 +74,12 @@ from citewell.source_notes import (
 )
 from citewell.source_search import DEFAULT_LIMIT, MAX_LIMIT, QUERY_MAX_LENGTH, search_source
 from citewell.tags import resolve_tag_filter
+from citewell.unanswered import (
+    clear_unanswered,
+    dismiss_unanswered,
+    record_outcome,
+    summarize_unanswered,
+)
 from citewell.upload import upload_document
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -655,6 +662,10 @@ def search_endpoint(
 
 @app.post("/ask")
 def ask(payload: AskRequest) -> dict[str, object]:
+    return _ask(payload, log_outcome=True)
+
+
+def _ask(payload: AskRequest, *, log_outcome: bool = False) -> dict[str, object]:
     question = payload.question.strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question is empty")
@@ -704,6 +715,13 @@ def ask(payload: AskRequest) -> dict[str, object]:
         )
     except ValueError:
         pass
+    if log_outcome:
+        try:
+            record_outcome(
+                result, default_unanswered_path(), tag=selected_tag, collection=selected_collection
+            )
+        except ValueError:
+            pass
     body["question"] = question
     body["mode"] = mode
     body["k"] = payload.k
@@ -738,9 +756,33 @@ def ablation(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.get("/unanswered")
+def list_unanswered() -> dict[str, object]:
+    try:
+        return summarize_unanswered(default_unanswered_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.delete("/unanswered")
+def reset_unanswered() -> dict[str, object]:
+    return clear_unanswered(default_unanswered_path())
+
+
+@app.delete("/unanswered/{question_id}")
+def remove_unanswered(question_id: str) -> dict[str, object]:
+    try:
+        removed = dismiss_unanswered(question_id, default_unanswered_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if not removed:
+        raise HTTPException(status_code=404, detail="Unknown unanswered question")
+    return summarize_unanswered(default_unanswered_path())
+
+
 @app.post("/bibliography")
 def answer_bibliography(payload: AskRequest) -> dict[str, object]:
-    answer = ask(payload)
+    answer = _ask(payload)
     bibliography = answer.get("bibliography")
     if isinstance(bibliography, dict):
         return bibliography
@@ -879,7 +921,7 @@ def copy_citations(payload: CitationCopyRequest) -> dict[str, object]:
 
 @app.post("/export")
 def export_citations(payload: ExportRequest) -> dict[str, object]:
-    answer = ask(payload)
+    answer = _ask(payload)
     try:
         exported = export_answer(answer, payload.format)
     except ValueError as exc:
