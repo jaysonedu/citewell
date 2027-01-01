@@ -16,6 +16,7 @@ from citewell.answer import answer_question
 from citewell.bookmarks import delete_bookmark, load_bookmarks, save_bookmark
 from citewell.catalog import build_catalog, document_payload, get_document, index_is_stale
 from citewell.catalog_export import export_catalog
+from citewell.citation_style import load_citation_style, reset_citation_style, save_citation_style
 from citewell.citations import copy_citation_text, copy_citations_text
 from citewell.collections import intersect_doc_ids, resolve_collection_filter
 from citewell.corpus import load_corpus
@@ -34,6 +35,7 @@ from citewell.index import HybridIndex, load_index
 from citewell.passage import locate_passage
 from citewell.paths import (
     default_bookmarks_path,
+    default_citation_style_path,
     default_corpus_dir,
     default_index_dir,
     default_recent_questions_path,
@@ -110,6 +112,11 @@ class CitationCopyRequest(BaseModel):
     citation: dict[str, object] | None = None
     citations: list[dict[str, object]] | None = None
     question: str | None = Field(default=None, max_length=500)
+    style: str | None = None
+
+
+class CitationStyleRequest(BaseModel):
+    style: str = Field(min_length=1, max_length=40)
 
 
 class SavedQueryRequest(BaseModel):
@@ -618,20 +625,47 @@ def ask(payload: AskRequest) -> dict[str, object]:
         record_session_lookup(body, default_session_path())
     except ValueError:
         pass
+    try:
+        body["citation_style"] = load_citation_style(default_citation_style_path())["style"]
+    except ValueError:
+        body["citation_style"] = "card"
     return body
 
 
 @app.get("/session")
 def read_session() -> dict[str, object]:
     try:
-        return {"lookups": load_session(default_session_path())}
+        style = load_citation_style(default_citation_style_path())
+        return {
+            "lookups": load_session(default_session_path()),
+            "citation_style": style["style"],
+        }
     except ValueError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @app.delete("/session")
 def reset_session() -> dict[str, object]:
-    return clear_session(default_session_path())
+    cleared = clear_session(default_session_path())
+    reset_citation_style(default_citation_style_path())
+    cleared["citation_style"] = "card"
+    return cleared
+
+
+@app.get("/citation-style")
+def read_citation_style() -> dict[str, object]:
+    try:
+        return load_citation_style(default_citation_style_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.put("/citation-style")
+def update_citation_style(payload: CitationStyleRequest) -> dict[str, object]:
+    try:
+        return save_citation_style(payload.style, default_citation_style_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/session-export")
@@ -645,12 +679,15 @@ def export_reading_session(payload: SessionExportRequest) -> dict[str, object]:
 @app.post("/citation-copy")
 def copy_citations(payload: CitationCopyRequest) -> dict[str, object]:
     try:
+        style = payload.style or str(
+            load_citation_style(default_citation_style_path())["style"]
+        )
         if payload.citation is not None:
-            content = copy_citation_text(payload.citation)
-            return {"scope": "citation", "count": 1, "content": content}
+            content = copy_citation_text(payload.citation, style=style)
+            return {"scope": "citation", "count": 1, "style": style, "content": content}
         citations = payload.citations or []
-        content = copy_citations_text(citations, question=payload.question)
-        return {"scope": "answer", "count": len(citations), "content": content}
+        content = copy_citations_text(citations, question=payload.question, style=style)
+        return {"scope": "answer", "count": len(citations), "style": style, "content": content}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

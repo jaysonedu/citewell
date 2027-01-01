@@ -51,3 +51,7 @@ def default_session_path() -> Path:
 
 def default_bookmarks_path() -> Path:
     return repo_root() / ".citewell" / "bookmarks.json"
+
+
+def default_citation_style_path() -> Path:
+    return repo_root() / ".citewell" / "citation-style.json"
