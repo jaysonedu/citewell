@@ -36,6 +36,37 @@ def parse_front_matter(raw: str) -> tuple[dict[str, object], str]:
     return loaded, body.strip()
 
 
+def normalize_tag(value: object) -> str:
+    tag = str(value or "").strip().lower()
+    if not tag:
+        raise ValueError("Tag is empty")
+    if any(char.isspace() for char in tag) or len(tag) > 32:
+        raise ValueError(f"Invalid tag: {value}")
+    return tag
+
+
+def parse_tags(raw: object) -> list[str]:
+    """Normalize front-matter tags to a unique lowercase list."""
+    if raw is None or raw == "":
+        return []
+    if isinstance(raw, str):
+        items = [part.strip() for part in raw.split(",")]
+    elif isinstance(raw, list):
+        items = raw
+    else:
+        raise ValueError("Front matter tags must be a list or comma-separated string")
+    tags: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        if item is None or str(item).strip() == "":
+            continue
+        tag = normalize_tag(item)
+        if tag not in seen:
+            seen.add(tag)
+            tags.append(tag)
+    return tags
+
+
 def load_document(path: Path) -> Document:
     raw = path.read_text(encoding="utf-8")
     meta, body = parse_front_matter(raw)
@@ -43,7 +74,11 @@ def load_document(path: Path) -> Document:
     title = str(meta.get("title") or doc_id.replace("-", " ").title())
     if not body:
         raise ValueError(f"Document {path} has an empty body")
-    return Document(doc_id=doc_id, title=title, path=str(path), text=body)
+    try:
+        tags = parse_tags(meta.get("tags"))
+    except ValueError as exc:
+        raise ValueError(f"Document {path} has invalid tags: {exc}") from exc
+    return Document(doc_id=doc_id, title=title, path=str(path), text=body, tags=tags)
 
 
 def document_digest(document: Document) -> str:

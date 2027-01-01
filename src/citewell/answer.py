@@ -131,6 +131,7 @@ def answer_question(
     mode: str = "hybrid",
     rerank: bool = False,
     max_per_doc: int = DEFAULT_MAX_PER_DOC,
+    allowed_doc_ids: set[str] | None = None,
 ) -> AnswerResult:
     question = question.strip()
     if not question:
@@ -145,6 +146,7 @@ def answer_question(
         mode=mode,
         rerank=rerank,
         max_per_doc=max_per_doc,
+        allowed_doc_ids=allowed_doc_ids,
     )
     encoder = getattr(embedder, "name", "")
     coverage = content_coverage(question, hits)

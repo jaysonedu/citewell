@@ -43,6 +43,7 @@ from citewell.paths import (
 from citewell.retrieve import ingest_and_index
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
 from citewell.settings import load_settings, save_settings
+from citewell.tags import resolve_tag_filter
 from citewell.upload import upload_document
 
 
@@ -123,6 +124,7 @@ def format_retrieval_debug(
 def cmd_ask(args: argparse.Namespace) -> int:
     embedder = _resolve(args.embedder)
     index = load_index(args.index)
+    selected_tag, allowed_doc_ids = resolve_tag_filter(args.tag, args.corpus)
     result = answer_question(
         index,
         args.question,
@@ -131,7 +133,10 @@ def cmd_ask(args: argparse.Namespace) -> int:
         mode=args.mode,
         rerank=args.rerank,
         max_per_doc=args.max_per_doc,
+        allowed_doc_ids=allowed_doc_ids,
     )
+    if selected_tag:
+        print(f"tag: {selected_tag}")
     if result.abstained:
         print("Abstain")
         print(result.answer)
@@ -198,20 +203,22 @@ def cmd_eval(args: argparse.Namespace) -> int:
 
 
 def cmd_catalog(args: argparse.Namespace) -> int:
-    catalog = build_catalog(args.corpus, args.index)
+    catalog = build_catalog(args.corpus, args.index, tag=args.tag)
     if args.json:
         print(json.dumps(catalog, indent=2))
         return 0
     stale = "stale" if catalog["stale"] else "current"
+    tag_note = f" · tag {catalog['tag']}" if catalog.get("tag") else ""
     print(
         f"{catalog['document_count']} documents · fingerprint {catalog['corpus_fingerprint'][:12]} "
-        f"· index {stale}"
+        f"· index {stale}{tag_note}"
     )
     for item in catalog["documents"]:
         chunks = item["chunk_count"] if item["chunk_count"] is not None else "?"
+        tags = ",".join(item.get("tags") or []) or "-"
         print(
             f"{item['doc_id']:<18} {item['title']}  "
-            f"({item['words']} words, {chunks} chunks)"
+            f"({item['words']} words, {chunks} chunks, tags {tags})"
         )
     return 0
 
@@ -223,7 +230,8 @@ def cmd_show(args: argparse.Namespace) -> int:
         print(json.dumps(payload, indent=2))
         return 0
     print(f"{payload['title']} ({payload['doc_id']})")
-    print(f"{payload['path']} · {payload['words']} words · {payload['sha256'][:12]}")
+    tags = ",".join(payload.get("tags") or []) or "-"
+    print(f"{payload['path']} · {payload['words']} words · {payload['sha256'][:12]} · tags {tags}")
     print()
     print(payload["text"])
     return 0
@@ -306,6 +314,7 @@ def cmd_upload(args: argparse.Namespace) -> int:
 def cmd_export(args: argparse.Namespace) -> int:
     embedder = _resolve(args.embedder)
     index = load_index(args.index)
+    _selected_tag, allowed_doc_ids = resolve_tag_filter(args.tag, args.corpus)
     result = answer_question(
         index,
         args.question,
@@ -314,6 +323,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         mode=args.mode,
         rerank=args.rerank,
         max_per_doc=args.max_per_doc,
+        allowed_doc_ids=allowed_doc_ids,
     )
     payload = result.to_dict()
     payload["question"] = args.question
@@ -405,6 +415,7 @@ def build_parser() -> argparse.ArgumentParser:
     catalog = sub.add_parser("catalog", help="List corpus documents, hashes, and chunk counts")
     catalog.add_argument("--corpus", type=Path, default=default_corpus_dir())
     catalog.add_argument("--index", type=Path, default=default_index_dir())
+    catalog.add_argument("--tag")
     catalog.add_argument("--json", action="store_true")
     catalog.set_defaults(func=cmd_catalog)
 
@@ -426,6 +437,8 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
     ask.add_argument("--rerank", action="store_true")
     ask.add_argument("--max-per-doc", type=int, default=2)
+    ask.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    ask.add_argument("--tag")
     ask.set_defaults(func=cmd_ask)
 
     ev = sub.add_parser("eval", help="Report answerable Recall@k/MRR and abstain accuracy")
@@ -450,6 +463,8 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
     export.add_argument("--rerank", action="store_true")
     export.add_argument("--max-per-doc", type=int, default=2)
+    export.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    export.add_argument("--tag")
     export.set_defaults(func=cmd_export)
 
     saved = sub.add_parser("saved", help="List, save, or delete reading-room queries")

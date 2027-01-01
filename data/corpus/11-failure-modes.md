@@ -1,6 +1,7 @@
 ---
 id: failure-modes
 title: Failure modes in hybrid RAG
+tags: [evaluation, reliability]
 ---
 
 Hybrid RAG fails in recognizable ways. The gold document may never be chunked into a window that contains the answer, usually because the window is too small or the overlap is zero and the sentence sits on a boundary. BM25 may miss a paraphrase. Dense search may miss a rare metric name. Fusion may promote a chunk that both retrievers found for the wrong reason, such as a shared stop-word-like term that survived tokenization.

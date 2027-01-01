@@ -220,6 +220,7 @@ def search(
     rrf_k: int = 60,
     rerank: bool = False,
     max_per_doc: int = DEFAULT_MAX_PER_DOC,
+    allowed_doc_ids: set[str] | None = None,
 ) -> list[Hit]:
     if not query.strip():
         raise ValueError("Question is empty")
@@ -229,21 +230,29 @@ def search(
     if max_per_doc < 1:
         raise ValueError("max_per_doc must be >= 1")
     pool = _candidate_limit(k, pool)
+    if allowed_doc_ids is not None:
+        pool = max(pool, len(index.chunks))
     bm25_full, dense_full, bm25_map, dense_map, rrf_map = _debug_maps(
         index, query, embedder, pool=pool, rrf_k=rrf_k
     )
     debug = {"bm25_map": bm25_map, "dense_map": dense_map, "rrf_map": rrf_map}
+    lookup = index.chunk_by_id()
+
+    def _allowed(chunk_id: str) -> bool:
+        return allowed_doc_ids is None or lookup[chunk_id].doc_id in allowed_doc_ids
 
     if mode == "bm25":
-        ordered = _positive_bm25_pool(bm25_full, pool)
+        ordered = [
+            item for item in _positive_bm25_pool(bm25_full, len(bm25_full)) if _allowed(item[0])
+        ][:pool]
         hits = _hits_from_ids(index, ordered, "bm25", pool, **debug)
         return diversify_hits(hits, k, max_per_doc=max_per_doc)
     if mode == "dense":
-        hits = _hits_from_ids(index, dense_full, "dense", pool, **debug)
+        ordered = [item for item in dense_full if _allowed(item[0])][:pool]
+        hits = _hits_from_ids(index, ordered, "dense", pool, **debug)
         return diversify_hits(hits, k, max_per_doc=max_per_doc)
 
-    fused_ids = list(rrf_map.items())
-    lookup = index.chunk_by_id()
+    fused_ids = [(chunk_id, score) for chunk_id, score in rrf_map.items() if _allowed(chunk_id)]
     candidates = [lookup[chunk_id] for chunk_id, _ in fused_ids]
     reranker = try_reranker(rerank)
     if reranker is not None:

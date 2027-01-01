@@ -1,6 +1,7 @@
 ---
 id: dense-embeddings
 title: Dense embeddings for paraphrase match
+tags: [retrieval, dense]
 ---
 
 A dense retriever maps each chunk and each query to a vector. Relevance is cosine similarity, or equivalently a dot product after L2 normalization. The default encoder in citewell is `sentence-transformers/all-MiniLM-L6-v2`, a small CPU-friendly model that produces 384-dimensional vectors. It is not the strongest encoder available, but it is small enough to run on a laptop without a GPU.

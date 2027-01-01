@@ -1,6 +1,7 @@
 ---
 id: why-retrieval
 title: Why retrieval still matters
+tags: [retrieval, citations]
 ---
 
 A language model can write fluent paragraphs from parameters alone, but fluency is not the same as access to a private handbook, a lab notebook, or yesterday's incident report. Retrieval is the step that brings those pages into the prompt, or into an extractive answer, before any sentence is written.

@@ -34,7 +34,10 @@ const settingsModeEl = document.getElementById("settings-mode");
 const settingsKEl = document.getElementById("settings-k");
 const settingsMaxPerDocEl = document.getElementById("settings-max-per-doc");
 const settingsRerankEl = document.getElementById("settings-rerank");
+const askTagEl = document.getElementById("ask-tag");
+const holdingsTagEl = document.getElementById("holdings-tag");
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
+let catalogTags = [];
 
 const HISTORY_KEY = "citewell.history";
 const LOOKUP_HINT = "Enter looks up · Shift+Enter adds a line · BM25, dense, or hybrid";
@@ -329,14 +332,33 @@ function currentQuery() {
     mode: modeEl.value,
     rerank: Boolean(rerankEl && rerankEl.checked),
     max_per_doc: Number(readingSettings.max_per_doc || 2),
+    tag: askTagEl && askTagEl.value ? askTagEl.value : null,
   };
+}
+
+function fillTagSelect(selectEl, emptyLabel) {
+  if (!selectEl) {
+    return;
+  }
+  const current = selectEl.value;
+  selectEl.innerHTML = `<option value="">${escapeHtml(emptyLabel)}</option>`
+    + catalogTags
+      .map((tag) => `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`)
+      .join("");
+  if (catalogTags.includes(current)) {
+    selectEl.value = current;
+  }
 }
 
 function renderHoldings() {
   const needle = holdingsFilterEl.value.trim().toLowerCase();
+  const tag = holdingsTagEl ? holdingsTagEl.value : "";
   const visible = holdings.filter((doc) => {
-    const haystack = `${doc.title} ${doc.doc_id}`.toLowerCase();
-    return !needle || haystack.includes(needle);
+    const tags = (doc.tags || []).join(" ");
+    const haystack = `${doc.title} ${doc.doc_id} ${tags}`.toLowerCase();
+    const matchesText = !needle || haystack.includes(needle);
+    const matchesTag = !tag || (doc.tags || []).includes(tag);
+    return matchesText && matchesTag;
   });
   holdingsEl.innerHTML = visible
     .map(
@@ -345,6 +367,7 @@ function renderHoldings() {
           <button type="button" class="text-link" data-doc-id="${escapeHtml(doc.doc_id)}">
             ${escapeHtml(doc.title)}
           </button>
+          <span class="holding-tags">${escapeHtml((doc.tags || []).join(" · ") || "untagged")}</span>
         </li>
       `
     )
@@ -417,6 +440,9 @@ async function loadHoldings() {
     }
     const payload = await response.json();
     holdings = payload.documents || [];
+    catalogTags = payload.tags || [];
+    fillTagSelect(askTagEl, "All notes");
+    fillTagSelect(holdingsTagEl, "All tags");
     renderHoldings();
   } catch (error) {
     holdingsEl.innerHTML = `<li>${escapeHtml(error.message)}</li>`;
@@ -689,6 +715,9 @@ uploadFormEl.addEventListener("submit", async (event) => {
 });
 
 holdingsFilterEl.addEventListener("input", renderHoldings);
+if (holdingsTagEl) {
+  holdingsTagEl.addEventListener("change", renderHoldings);
+}
 
 chipsEl.addEventListener("click", (event) => {
   const chip = event.target.closest(".chip");

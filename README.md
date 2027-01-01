@@ -16,7 +16,7 @@ Keyword search misses paraphrases. Dense search misses rare terms. Ungrounded ge
 
 ## Architecture
 
-1. Load original markdown notes from `data/corpus/`.
+1. Load original markdown notes from `data/corpus/`, including optional front-matter tags.
 2. Chunk each note with configurable size and overlap, storing document id, title, and character spans.
 3. Build a BM25 index and a NumPy matrix of dense vectors.
 4. Retrieve with both signals and fuse ranks with Reciprocal Rank Fusion. Cap each note at two chunks and skip near-duplicate overlapping windows so one document cannot fill the top `k`.
@@ -126,12 +126,12 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 | `GET` | `/settings` | Saved reading-room defaults for mode, `k`, diversity, and rerank |
 | `PUT` | `/settings` | Update those defaults |
 | `GET` | `/docs-index` | Handbook titles and document ids |
-| `GET` | `/catalog` | Document hashes, chunk counts, excerpts, and whether the index is stale |
+| `GET` | `/catalog` | Document hashes, chunk counts, excerpts, tags, and whether the index is stale. Optional `tag` filters the list |
 | `GET` | `/documents/{doc_id}` | Full source note for reading-room preview |
 | `POST` | `/documents` | Upload a markdown note with front matter, then rebuild the index |
-| `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid", "max_per_doc": 2 }` → answer, citations, grouped sources, retrieval debug, or an abstain payload |
+| `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid", "max_per_doc": 2, "tag": "retrieval" }` → answer, citations, grouped sources, retrieval debug, or an abstain payload |
 | `POST` | `/export` | Same lookup fields plus `format` (`markdown`, `json`, or `text`) → downloadable citation export |
-| `GET` | `/search` | `q`, `k`, `mode`, `max_per_doc` → retrieval hits with BM25, dense, and RRF scores |
+| `GET` | `/search` | `q`, `k`, `mode`, `max_per_doc`, optional `tag` → retrieval hits with BM25, dense, and RRF scores |
 | `GET` | `/saved-queries` | List queries saved from the reading room |
 | `POST` | `/saved-queries` | Save a question with mode, `k`, and `max_per_doc` |
 | `DELETE` | `/saved-queries/{query_id}` | Remove one saved query |
@@ -149,7 +149,8 @@ Controls:
 - optional rerank checkbox when the ML extra is installed
 - example-question chips
 - Enter to look up, Shift+Enter for a new line
-- holdings filter over titles and document ids
+- holdings filter over titles, document ids, and tags
+- tag filter that limits catalog holdings and lookup search to matching notes
 - clickable holdings and citations that open the source note
 - retrieval inspector with per-hit BM25, dense, and fused scores
 - recent lookups stored for the current browser session
@@ -198,7 +199,7 @@ citewell/
   docker-compose.yml
 ```
 
-Corpus commands: `catalog` lists notes with hashes and chunk counts, `show DOC_ID` prints one note, and `validate` checks front matter, ids, and bodies. `status` reports whether the index is stale and whether the query encoder matches the persisted index. `saved list`, `saved add`, and `saved remove` keep named queries in `.citewell/saved-queries.json`. `export` writes the answer and citations as markdown, JSON, or plain text. `upload PATH` adds a note and rebuilds the index. `settings` shows or updates the reading-room defaults in `.citewell/settings.json`.
+Corpus commands: `catalog` lists notes with hashes, chunk counts, and tags, `catalog --tag retrieval` keeps notes with that tag, `show DOC_ID` prints one note, and `validate` checks front matter, ids, tags, and bodies. `ask --tag retrieval` searches only notes that carry the tag. `status` reports whether the index is stale and whether the query encoder matches the persisted index. `saved list`, `saved add`, and `saved remove` keep named queries in `.citewell/saved-queries.json`. `export` writes the answer and citations as markdown, JSON, or plain text. `upload PATH` adds a note and rebuilds the index. `settings` shows or updates the reading-room defaults in `.citewell/settings.json`.
 
 ## License
 

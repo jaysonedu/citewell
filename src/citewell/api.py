@@ -43,6 +43,7 @@ from citewell.retrieve import (
 )
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
 from citewell.settings import load_settings, save_settings
+from citewell.tags import resolve_tag_filter
 from citewell.upload import upload_document
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -63,6 +64,7 @@ class AskRequest(BaseModel):
     mode: str = "hybrid"
     rerank: bool = False
     max_per_doc: int = Field(default=2, ge=1, le=12)
+    tag: str | None = None
 
 
 class SettingsRequest(BaseModel):
@@ -239,15 +241,23 @@ def docs_index() -> dict[str, object]:
     documents = load_corpus(default_corpus_dir())
     return {
         "documents": [
-            {"doc_id": doc.doc_id, "title": doc.title, "path": Path(doc.path).name}
+            {
+                "doc_id": doc.doc_id,
+                "title": doc.title,
+                "path": Path(doc.path).name,
+                "tags": list(doc.tags),
+            }
             for doc in documents
         ]
     }
 
 
 @app.get("/catalog")
-def catalog() -> dict[str, object]:
-    return build_catalog(default_corpus_dir(), default_index_dir())
+def catalog(tag: str | None = Query(default=None)) -> dict[str, object]:
+    try:
+        return build_catalog(default_corpus_dir(), default_index_dir(), tag=tag)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/settings")
@@ -328,12 +338,14 @@ def _run_search(
     mode: str,
     rerank: bool,
     max_per_doc: int,
+    tag: str | None = None,
 ) -> dict[str, object]:
     question = question.strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question is empty")
     try:
         mode = normalize_mode(mode)
+        selected_tag, allowed_doc_ids = resolve_tag_filter(tag, default_corpus_dir())
         index, embedder = get_runtime()
         hits = search(
             index,
@@ -343,6 +355,7 @@ def _run_search(
             mode=mode,
             rerank=rerank,
             max_per_doc=max_per_doc,
+            allowed_doc_ids=allowed_doc_ids,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -359,6 +372,7 @@ def _run_search(
         "aligned": encoders_aligned(encoder, index_encoder),
         "rerank": rerank,
         "max_per_doc": max_per_doc,
+        "tag": selected_tag,
         "hits": [hit_debug_dict(hit) for hit in hits],
     }
 
@@ -370,8 +384,9 @@ def search_endpoint(
     mode: str = Query(default="hybrid"),
     rerank: bool = Query(default=False),
     max_per_doc: int = Query(default=2, ge=1, le=12),
+    tag: str | None = Query(default=None),
 ) -> dict[str, object]:
-    return _run_search(q, k, mode, rerank, max_per_doc)
+    return _run_search(q, k, mode, rerank, max_per_doc, tag)
 
 
 @app.post("/ask")
@@ -381,6 +396,7 @@ def ask(payload: AskRequest) -> dict[str, object]:
         raise HTTPException(status_code=400, detail="Question is empty")
     try:
         mode = normalize_mode(payload.mode)
+        selected_tag, allowed_doc_ids = resolve_tag_filter(payload.tag, default_corpus_dir())
         index, embedder = get_runtime()
         result = answer_question(
             index,
@@ -390,6 +406,7 @@ def ask(payload: AskRequest) -> dict[str, object]:
             mode=mode,
             rerank=payload.rerank,
             max_per_doc=payload.max_per_doc,
+            allowed_doc_ids=allowed_doc_ids,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -399,6 +416,7 @@ def ask(payload: AskRequest) -> dict[str, object]:
     body["encoder"] = getattr(embedder, "name", HASH_ENCODER_NAME)
     body["index_encoder"] = index.encoder_name
     body["aligned"] = encoders_aligned(body["encoder"], index.encoder_name)
+    body["tag"] = selected_tag
     retrieval = body.get("retrieval")
     if isinstance(retrieval, dict):
         retrieval["encoder"] = body["encoder"]
