@@ -15,6 +15,7 @@ from citewell.catalog import (
     index_is_stale,
     validate_corpus,
 )
+from citewell.catalog_export import export_catalog
 from citewell.citations import copy_citation_text, copy_citations_text, format_citations
 from citewell.collections import intersect_doc_ids, resolve_collection_filter
 from citewell.embeddings import (
@@ -237,6 +238,14 @@ def cmd_catalog(args: argparse.Namespace) -> int:
         tag=args.tag,
         collection=args.collection,
     )
+    if args.export:
+        exported = export_catalog(catalog, args.export)
+        if args.output:
+            args.output.write_text(exported["content"], encoding="utf-8")
+            print(f"wrote {args.output}")
+        else:
+            print(exported["content"], end="")
+        return 0
     if args.json:
         print(json.dumps(catalog, indent=2))
         return 0
@@ -566,6 +575,8 @@ def build_parser() -> argparse.ArgumentParser:
     catalog.add_argument("--tag")
     catalog.add_argument("--collection")
     catalog.add_argument("--json", action="store_true")
+    catalog.add_argument("--export", choices=["markdown", "json", "text"])
+    catalog.add_argument("--output", type=Path)
     catalog.set_defaults(func=cmd_catalog)
 
     show = sub.add_parser("show", help="Print one corpus document by id")

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from citewell.abstain import MIN_CONTENT_COVERAGE
 from citewell.answer import answer_question
 from citewell.catalog import build_catalog, document_payload, get_document, index_is_stale
+from citewell.catalog_export import export_catalog
 from citewell.citations import copy_citation_text, copy_citations_text
 from citewell.collections import intersect_doc_ids, resolve_collection_filter
 from citewell.corpus import load_corpus
@@ -289,6 +290,24 @@ def catalog(
             tag=tag,
             collection=collection,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/catalog-export")
+def catalog_export(
+    format: str = Query(default="markdown"),
+    tag: str | None = Query(default=None),
+    collection: str | None = Query(default=None),
+) -> dict[str, object]:
+    try:
+        catalog = build_catalog(
+            default_corpus_dir(),
+            default_index_dir(),
+            tag=tag,
+            collection=collection,
+        )
+        return export_catalog(catalog, format)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
