@@ -712,3 +712,34 @@ button:disabled {
   margin: 0;
   padding-left: 1.2rem;
 }
+
+#ablation {
+  overflow-x: auto;
+}
+
+.ablation-meta {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+.ablation .delta {
+  display: block;
+  font-size: 0.7rem;
+}
+
+.ablation .gain {
+  color: #2f6b3a;
+}
+
+.ablation .loss {
+  color: #9b2c2c;
+}
+
+.ablation tr.best td {
+  font-weight: 600;
+}
+
+.desk {
+  min-width: 0;
+}

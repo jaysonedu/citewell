@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from citewell.ablation import CONFIGS, format_ablation, run_ablation
 from citewell.answer import answer_question
 from citewell.bibliography import bibliography_from_answer, format_bibliography
 from citewell.bookmarks import delete_bookmark, load_bookmarks, save_bookmark
@@ -316,6 +317,19 @@ def cmd_eval(args: argparse.Namespace) -> int:
         report["passage_rerank"] = rows
         print()
         print(format_rerank_table(rows))
+    if args.json:
+        write_eval_report(report, args.json)
+        print(f"wrote {args.json}")
+    return 0
+
+
+def cmd_ablate(args: argparse.Namespace) -> int:
+    embedder = _resolve(args.embedder)
+    index = load_index(args.index)
+    report = run_ablation(
+        index, embedder, load_questions(args.questions), k=args.k, configs=args.config
+    )
+    print(format_ablation(report, markdown=args.markdown))
     if args.json:
         write_eval_report(report, args.json)
         print(f"wrote {args.json}")
@@ -884,6 +898,15 @@ def build_parser() -> argparse.ArgumentParser:
     _add_answer_options(ev)
     ev.add_argument("--json", type=Path, help="Write per-question traces and split metrics")
     ev.set_defaults(func=cmd_eval)
+
+    ablate = sub.add_parser("ablate", help="Compare retrieval configurations on the eval set")
+    _add_shared(ablate)
+    ablate.add_argument("--questions", type=Path, default=default_eval_path())
+    ablate.add_argument("--k", type=int, default=5)
+    ablate.add_argument("--config", action="append", choices=[c.name for c in CONFIGS])
+    ablate.add_argument("--markdown", action="store_true")
+    ablate.add_argument("--json", type=Path, help="Write the full comparison")
+    ablate.set_defaults(func=cmd_ablate)
 
     status = sub.add_parser("status", help="Report corpus freshness and encoder alignment")
     _add_shared(status)

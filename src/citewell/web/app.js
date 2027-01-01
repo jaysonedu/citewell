@@ -1692,6 +1692,59 @@ form.addEventListener("submit", async (event) => {
   await submitQuestion();
 });
 
+const ablationEl = document.getElementById("ablation");
+const runAblationEl = document.getElementById("run-ablation");
+
+function ablationCell(row, key, baseline) {
+  const value = row[key].toFixed(3);
+  const delta = row.delta[key];
+  if (row.name === baseline || Math.abs(delta) < 0.0005) {
+    return `<td>${value}</td>`;
+  }
+  const tone = delta > 0 ? "gain" : "loss";
+  return `<td>${value} <span class="delta ${tone}">${delta > 0 ? "+" : ""}${delta.toFixed(3)}</span></td>`;
+}
+
+function renderAblation(report) {
+  const rows = report.rows
+    .map(
+      (row) => `
+        <tr${row.name === report.best ? ' class="best"' : ""}>
+          <td>${escapeHtml(row.description)}${row.name === report.best ? " (best)" : ""}</td>
+          ${["recall_at_k", "mrr", "citation_precision"].map((key) => ablationCell(row, key, report.baseline)).join("")}
+          <td>${row.mean_citations.toFixed(2)}</td>
+          <td>${row.abstain_accuracy.toFixed(3)}</td>
+        </tr>`,
+    )
+    .join("");
+  ablationEl.innerHTML = `
+    <p class="ablation-meta">${report.n_answerable} answerable and ${report.n_unanswerable} unanswerable questions · k ${report.k} · ${escapeHtml(report.encoder)}</p>
+    <table>
+      <thead>
+        <tr><th>Setup</th><th>Recall</th><th>MRR</th><th>Precision</th><th>Cited</th><th>Abstain</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+runAblationEl.addEventListener("click", async () => {
+  runAblationEl.disabled = true;
+  ablationEl.innerHTML = '<p class="empty-copy">Running the comparison…</p>';
+  try {
+    const response = await fetch(`/ablation?k=${encodeURIComponent(kEl.value)}`);
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(typeof payload.detail === "string" ? payload.detail : "The ablation failed.");
+    }
+    renderAblation(payload);
+  } catch (error) {
+    ablationEl.innerHTML = `<p class="empty-copy">${escapeHtml(error.message)}</p>`;
+  } finally {
+    runAblationEl.disabled = false;
+  }
+});
+
 renderEmptyAnswer();
 renderEmptyCitations();
 renderEmptyInspector();

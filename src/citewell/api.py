@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from citewell.ablation import run_ablation
 from citewell.abstain import MIN_CONTENT_COVERAGE
 from citewell.answer import answer_question
 from citewell.bibliography import bibliography_from_answer
@@ -721,6 +722,20 @@ def ask(payload: AskRequest) -> dict[str, object]:
         body["feedback"] = None
     body["bibliography"] = bibliography_from_answer(body)
     return body
+
+
+@app.get("/ablation")
+def ablation(
+    k: int = Query(default=5, ge=1, le=12),
+    config: list[str] | None = Query(default=None),  # noqa: B008
+) -> dict[str, object]:
+    index, embedder = get_runtime()
+    try:
+        return run_ablation(index, embedder, k=k, configs=config)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Eval questions are not available") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/bibliography")

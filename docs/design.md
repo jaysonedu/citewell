@@ -63,3 +63,7 @@ Each quoted sentence must appear in the cited chunk. The answer lead names the s
 The eval file also includes paraphrase questions that avoid handbook wording, plus unanswerable questions with empty gold ids. Answerable Recall@k and MRR are reported separately from abstain accuracy. Abstain accuracy counts a correct answer on an answerable question and a correct abstain on an unanswerable question.
 
 `citewell eval` also prints handbook and paraphrase hybrid rows, plus a faithfulness rate: the fraction of answered questions whose quoted sentences appear in the cited chunks. `--json PATH` writes per-question traces with retrieved document ids, citation ids, coverage, latency, and abstain state.
+
+## Ablation
+
+`citewell ablate` and `GET /ablation` evaluate each configuration through `answer_question` on the persisted index, so citation and abstain metrics exist for every mode. The hybrid baseline is always included. The best configuration is the one with the highest MRR, with citation precision breaking ties.
