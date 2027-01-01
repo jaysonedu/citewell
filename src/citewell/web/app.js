@@ -39,10 +39,10 @@ const holdingsTagEl = document.getElementById("holdings-tag");
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
 
-const HISTORY_KEY = "citewell.history";
 const LOOKUP_HINT = "Enter looks up · Shift+Enter adds a line · BM25, dense, or hybrid";
 let holdings = [];
-let history = loadHistory();
+let history = [];
+const clearRecentEl = document.getElementById("clear-recent");
 let runtimeAlignment = { encoder: "", index_encoder: "", aligned: true };
 
 function canonicalEncoder(name) {
@@ -375,22 +375,11 @@ function renderHoldings() {
   holdingsEmptyEl.hidden = visible.length > 0;
 }
 
-function loadHistory() {
-  try {
-    const raw = sessionStorage.getItem(HISTORY_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_error) {
-    return [];
-  }
-}
-
-function saveHistory() {
-  sessionStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 8)));
-}
-
 function renderHistory() {
   historyEmptyEl.hidden = history.length > 0;
+  if (clearRecentEl) {
+    clearRecentEl.hidden = history.length === 0;
+  }
   historyEl.innerHTML = history
     .map(
       (item, index) => `
@@ -404,10 +393,19 @@ function renderHistory() {
     .join("");
 }
 
-function rememberLookup(query) {
-  history = [{ ...query }, ...history.filter((item) => item.question !== query.question)].slice(0, 8);
-  saveHistory();
-  renderHistory();
+async function loadRecentQuestions() {
+  try {
+    const response = await fetch("/recent-questions");
+    if (!response.ok) {
+      throw new Error("Could not load recent questions.");
+    }
+    const payload = await response.json();
+    history = payload.questions || [];
+    renderHistory();
+  } catch (error) {
+    historyEmptyEl.hidden = false;
+    historyEmptyEl.textContent = error.message;
+  }
 }
 
 async function openDocument(docId) {
@@ -513,7 +511,7 @@ async function submitQuestion() {
     if (exportActionsEl) {
       exportActionsEl.hidden = false;
     }
-    rememberLookup(query);
+    await loadRecentQuestions();
     loadHealth();
     if (!payload.abstained && payload.citations && payload.citations[0]) {
       openDocument(payload.citations[0].doc_id);
@@ -782,8 +780,23 @@ document.body.addEventListener("click", (event) => {
     kEl.value = String(item.k);
     kValueEl.textContent = String(item.k);
   }
+  if (askTagEl) {
+    askTagEl.value = item.tag || "";
+  }
   form.requestSubmit();
 });
+
+if (clearRecentEl) {
+  clearRecentEl.addEventListener("click", async () => {
+    const response = await fetch("/recent-questions", { method: "DELETE" });
+    if (!response.ok) {
+      setStatus("Could not clear recent questions.", true);
+      return;
+    }
+    history = [];
+    renderHistory();
+  });
+}
 
 questionEl.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) {
@@ -804,4 +817,5 @@ renderHistory();
 loadHoldings();
 loadHealth();
 loadSavedQueries();
+loadRecentQuestions();
 loadSettings();

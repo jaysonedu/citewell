@@ -37,9 +37,11 @@ from citewell.paths import (
     default_corpus_dir,
     default_eval_path,
     default_index_dir,
+    default_recent_questions_path,
     default_saved_queries_path,
     default_settings_path,
 )
+from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
 from citewell.retrieve import ingest_and_index
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
 from citewell.settings import load_settings, save_settings
@@ -137,6 +139,14 @@ def cmd_ask(args: argparse.Namespace) -> int:
     )
     if selected_tag:
         print(f"tag: {selected_tag}")
+    record_recent_question(
+        args.question,
+        mode=args.mode,
+        k=args.k,
+        max_per_doc=args.max_per_doc,
+        tag=selected_tag,
+        path=args.recent,
+    )
     if result.abstained:
         print("Abstain")
         print(result.answer)
@@ -336,6 +346,28 @@ def cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_recent(args: argparse.Namespace) -> int:
+    path = args.recent
+    if args.clear:
+        clear_recent_questions(path)
+        print("cleared recent questions")
+        return 0
+    questions = load_recent_questions(path)
+    if args.json:
+        print(json.dumps({"questions": questions}, indent=2))
+        return 0
+    if not questions:
+        print("No recent questions.")
+        return 0
+    for item in questions:
+        tag = f"  tag={item['tag']}" if item.get("tag") else ""
+        print(
+            f"{item['id']}  {item['mode']}  k={item['k']}  "
+            f"max_per_doc={item['max_per_doc']}{tag}  {item['question']}"
+        )
+    return 0
+
+
 def cmd_saved(args: argparse.Namespace) -> int:
     path = args.saved
     if args.saved_command == "list":
@@ -439,6 +471,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--max-per-doc", type=int, default=2)
     ask.add_argument("--corpus", type=Path, default=default_corpus_dir())
     ask.add_argument("--tag")
+    ask.add_argument("--recent", type=Path, default=default_recent_questions_path())
     ask.set_defaults(func=cmd_ask)
 
     ev = sub.add_parser("eval", help="Report answerable Recall@k/MRR and abstain accuracy")
@@ -466,6 +499,12 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--corpus", type=Path, default=default_corpus_dir())
     export.add_argument("--tag")
     export.set_defaults(func=cmd_export)
+
+    recent = sub.add_parser("recent", help="List or clear recent asks")
+    recent.add_argument("--recent", type=Path, default=default_recent_questions_path())
+    recent.add_argument("--json", action="store_true")
+    recent.add_argument("--clear", action="store_true")
+    recent.set_defaults(func=cmd_recent)
 
     saved = sub.add_parser("saved", help="List, save, or delete reading-room queries")
     saved_sub = saved.add_subparsers(dest="saved_command", required=True)
