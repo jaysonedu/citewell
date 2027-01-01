@@ -459,11 +459,13 @@ button:disabled {
 }
 
 .saved,
+.bookmarks,
 .holdings {
   margin-top: 28px;
 }
 
-.saved li {
+.saved li,
+.bookmarks li {
   display: flex;
   gap: 8px;
   justify-content: space-between;
@@ -536,6 +538,7 @@ button:disabled {
 }
 
 .saved ol,
+.bookmarks ol,
 .holdings ol {
   margin: 0;
   padding-left: 1.2rem;

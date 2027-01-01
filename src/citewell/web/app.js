@@ -49,6 +49,9 @@ const sourceSearchFormEl = document.getElementById("source-search-form");
 const sourceSearchEl = document.getElementById("source-search");
 const sourceSearchResultsEl = document.getElementById("source-search-results");
 const sourceSearchEmptyEl = document.getElementById("source-search-empty");
+const bookmarkPassageEl = document.getElementById("bookmark-passage");
+const bookmarksEl = document.getElementById("bookmarks");
+const bookmarksEmptyEl = document.getElementById("bookmarks-empty");
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
 let catalogCollections = [];
@@ -190,6 +193,9 @@ function renderEmptyReader() {
   openNote = null;
   if (replaceFormEl) {
     replaceFormEl.hidden = true;
+  }
+  if (bookmarkPassageEl) {
+    bookmarkPassageEl.hidden = true;
   }
   clearSourceSearch();
 }
@@ -370,6 +376,7 @@ function renderCitations(citations, abstained = false) {
           <p class="card-scores">${escapeHtml(scoreLine(citation))}</p>
           <p class="card-actions">
             <button type="button" class="text-link" data-copy-citation="${index}">Copy citation</button>
+            <button type="button" class="text-link" data-bookmark-citation="${index}">Bookmark passage</button>
           </p>
         </article>
       `
@@ -576,6 +583,9 @@ async function openDocument(docId, passage = null) {
       }
     }
     showSourceSearch();
+    if (bookmarkPassageEl) {
+      bookmarkPassageEl.hidden = !(payload.highlight && payload.highlight.start != null);
+    }
     const mark = document.getElementById("supporting-passage");
     if (mark) {
       mark.scrollIntoView({ block: "center" });
@@ -586,8 +596,85 @@ async function openDocument(docId, passage = null) {
     if (replaceFormEl) {
       replaceFormEl.hidden = true;
     }
+    if (bookmarkPassageEl) {
+      bookmarkPassageEl.hidden = true;
+    }
     clearSourceSearch();
   }
+}
+
+function renderBookmarks(bookmarks) {
+  const items = bookmarks || [];
+  if (bookmarksEmptyEl) {
+    bookmarksEmptyEl.hidden = items.length > 0;
+  }
+  if (!bookmarksEl) {
+    return;
+  }
+  bookmarksEl.innerHTML = items
+    .map(
+      (item) => `
+        <li>
+          <button
+            type="button"
+            class="text-link"
+            data-bookmark-id="${escapeHtml(item.id)}"
+            data-doc-id="${escapeHtml(item.doc_id)}"
+            data-start="${escapeHtml(String(item.start ?? ""))}"
+            data-end="${escapeHtml(String(item.end ?? ""))}"
+            data-snippet="${escapeHtml(item.snippet || "")}"
+          >
+            ${escapeHtml(item.title || item.doc_id)}
+          </button>
+          <button type="button" class="text-link" data-delete-bookmark="${escapeHtml(item.id)}">
+            Remove
+          </button>
+        </li>
+      `,
+    )
+    .join("");
+}
+
+async function loadBookmarks() {
+  try {
+    const response = await fetch("/bookmarks");
+    if (!response.ok) {
+      throw new Error("Could not load passage bookmarks.");
+    }
+    const payload = await response.json();
+    renderBookmarks(payload.bookmarks || []);
+  } catch (error) {
+    if (bookmarksEmptyEl) {
+      bookmarksEmptyEl.hidden = false;
+      bookmarksEmptyEl.textContent = error.message;
+    }
+  }
+}
+
+async function savePassageBookmark(passage) {
+  if (!passage || !passage.doc_id) {
+    setStatus("Open a cited passage before bookmarking it.", true);
+    return;
+  }
+  const response = await fetch("/bookmarks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      doc_id: passage.doc_id,
+      title: passage.title || "",
+      snippet: passage.snippet || "",
+      start: passage.start === "" || passage.start == null ? null : Number(passage.start),
+      end: passage.end === "" || passage.end == null ? null : Number(passage.end),
+    }),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    const detail = payload.detail || "Could not bookmark that passage.";
+    setStatus(typeof detail === "string" ? detail : "Could not bookmark that passage.", true);
+    return;
+  }
+  setStatus("Passage bookmarked.");
+  await loadBookmarks();
 }
 
 async function searchOpenNote(query) {
@@ -980,6 +1067,23 @@ if (sourceSearchFormEl) {
   });
 }
 
+if (bookmarkPassageEl) {
+  bookmarkPassageEl.addEventListener("click", () => {
+    if (!openNote || !openNote.doc_id) {
+      setStatus("Open a cited passage before bookmarking it.", true);
+      return;
+    }
+    const highlight = openNote.highlight || {};
+    savePassageBookmark({
+      doc_id: openNote.doc_id,
+      title: openNote.title,
+      snippet: highlight.text || "",
+      start: highlight.start,
+      end: highlight.end,
+    });
+  });
+}
+
 if (replaceFormEl) {
   replaceFormEl.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1064,6 +1168,28 @@ document.body.addEventListener("click", (event) => {
       return;
     }
     copyText(citationCopyText(citation), "Copied one citation.");
+    return;
+  }
+  const bookmarkOne = event.target.closest("[data-bookmark-citation]");
+  if (bookmarkOne) {
+    const citation = ((lastAnswer && lastAnswer.citations) || [])[Number(bookmarkOne.dataset.bookmarkCitation)];
+    if (!citation) {
+      setStatus("That citation is no longer on the page.", true);
+      return;
+    }
+    savePassageBookmark(citation);
+    return;
+  }
+  const deleteBookmark = event.target.closest("[data-delete-bookmark]");
+  if (deleteBookmark) {
+    fetch(`/bookmarks/${deleteBookmark.dataset.deleteBookmark}`, { method: "DELETE" })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Could not remove that bookmark.");
+        }
+        return loadBookmarks();
+      })
+      .catch((error) => setStatus(error.message, true));
     return;
   }
   const link = event.target.closest("[data-doc-id]");
@@ -1163,4 +1289,5 @@ loadHoldings();
 loadHealth();
 loadSavedQueries();
 loadRecentQuestions();
+loadBookmarks();
 loadSettings();

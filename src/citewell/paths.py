@@ -47,3 +47,7 @@ def default_recent_questions_path() -> Path:
 
 def default_session_path() -> Path:
     return repo_root() / ".citewell" / "session.json"
+
+
+def default_bookmarks_path() -> Path:
+    return repo_root() / ".citewell" / "bookmarks.json"

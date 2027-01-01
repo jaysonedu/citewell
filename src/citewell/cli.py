@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from citewell.answer import answer_question
+from citewell.bookmarks import delete_bookmark, load_bookmarks, save_bookmark
 from citewell.catalog import (
     build_catalog,
     document_payload,
@@ -36,6 +37,7 @@ from citewell.export import export_answer
 from citewell.index import load_index
 from citewell.models import Hit
 from citewell.paths import (
+    default_bookmarks_path,
     default_corpus_dir,
     default_eval_path,
     default_index_dir,
@@ -498,6 +500,37 @@ def cmd_recent(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bookmarks(args: argparse.Namespace) -> int:
+    path = args.bookmarks
+    if args.bookmarks_command == "list":
+        bookmarks = load_bookmarks(path)
+        if args.json:
+            print(json.dumps({"bookmarks": bookmarks}, indent=2))
+            return 0
+        if not bookmarks:
+            print("No passage bookmarks.")
+            return 0
+        for item in bookmarks:
+            snippet = str(item.get("snippet") or "").strip() or "(span)"
+            print(f"{item['id']}  {item['doc_id']}  {snippet}")
+        return 0
+    if args.bookmarks_command == "add":
+        document = get_document(args.doc_id, args.corpus)
+        record = save_bookmark(
+            document.doc_id,
+            title=document.title,
+            snippet=args.snippet or "",
+            start=args.start,
+            end=args.end,
+            path=path,
+        )
+        print(f"saved {record['id']}")
+        return 0
+    delete_bookmark(args.bookmark_id, path)
+    print(f"deleted {args.bookmark_id}")
+    return 0
+
+
 def cmd_saved(args: argparse.Namespace) -> int:
     path = args.saved
     if args.saved_command == "list":
@@ -671,6 +704,25 @@ def build_parser() -> argparse.ArgumentParser:
     recent.add_argument("--json", action="store_true")
     recent.add_argument("--clear", action="store_true")
     recent.set_defaults(func=cmd_recent)
+
+    bookmarks = sub.add_parser("bookmarks", help="List, save, or delete passage bookmarks")
+    bookmarks_sub = bookmarks.add_subparsers(dest="bookmarks_command", required=True)
+    bookmarks_list = bookmarks_sub.add_parser("list", help="List passage bookmarks")
+    bookmarks_list.add_argument("--bookmarks", type=Path, default=default_bookmarks_path())
+    bookmarks_list.add_argument("--json", action="store_true")
+    bookmarks_list.set_defaults(func=cmd_bookmarks)
+    bookmarks_add = bookmarks_sub.add_parser("add", help="Save a cited passage")
+    bookmarks_add.add_argument("doc_id")
+    bookmarks_add.add_argument("--snippet", default="")
+    bookmarks_add.add_argument("--start", type=int)
+    bookmarks_add.add_argument("--end", type=int)
+    bookmarks_add.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    bookmarks_add.add_argument("--bookmarks", type=Path, default=default_bookmarks_path())
+    bookmarks_add.set_defaults(func=cmd_bookmarks, json=False)
+    bookmarks_remove = bookmarks_sub.add_parser("remove", help="Delete a passage bookmark by id")
+    bookmarks_remove.add_argument("bookmark_id")
+    bookmarks_remove.add_argument("--bookmarks", type=Path, default=default_bookmarks_path())
+    bookmarks_remove.set_defaults(func=cmd_bookmarks, json=False)
 
     saved = sub.add_parser("saved", help="List, save, or delete reading-room queries")
     saved_sub = saved.add_subparsers(dest="saved_command", required=True)

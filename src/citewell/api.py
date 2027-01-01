@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from citewell.abstain import MIN_CONTENT_COVERAGE
 from citewell.answer import answer_question
+from citewell.bookmarks import delete_bookmark, load_bookmarks, save_bookmark
 from citewell.catalog import build_catalog, document_payload, get_document, index_is_stale
 from citewell.catalog_export import export_catalog
 from citewell.citations import copy_citation_text, copy_citations_text
@@ -32,6 +33,7 @@ from citewell.export import export_answer
 from citewell.index import HybridIndex, load_index
 from citewell.passage import locate_passage
 from citewell.paths import (
+    default_bookmarks_path,
     default_corpus_dir,
     default_index_dir,
     default_recent_questions_path,
@@ -115,6 +117,14 @@ class SavedQueryRequest(BaseModel):
     k: int = Field(default=4, ge=1, le=12)
     mode: str = "hybrid"
     max_per_doc: int = Field(default=2, ge=1, le=12)
+
+
+class BookmarkRequest(BaseModel):
+    doc_id: str = Field(min_length=1, max_length=80)
+    title: str | None = Field(default=None, max_length=200)
+    snippet: str | None = Field(default=None, max_length=2000)
+    start: int | None = Field(default=None, ge=0)
+    end: int | None = Field(default=None, ge=0)
 
 
 @app.middleware("http")
@@ -365,6 +375,40 @@ def clear_recent() -> dict[str, object]:
 def remove_saved_query(query_id: str) -> dict[str, object]:
     try:
         return delete_saved_query(query_id, default_saved_queries_path())
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/bookmarks")
+def list_bookmarks() -> dict[str, object]:
+    try:
+        return {"bookmarks": load_bookmarks(default_bookmarks_path())}
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/bookmarks")
+def create_bookmark(payload: BookmarkRequest) -> dict[str, object]:
+    try:
+        document = get_document(payload.doc_id, default_corpus_dir())
+        return save_bookmark(
+            document.doc_id,
+            title=payload.title or document.title,
+            snippet=payload.snippet or "",
+            start=payload.start,
+            end=payload.end,
+            path=default_bookmarks_path(),
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/bookmarks/{bookmark_id}")
+def remove_bookmark(bookmark_id: str) -> dict[str, object]:
+    try:
+        return delete_bookmark(bookmark_id, default_bookmarks_path())
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

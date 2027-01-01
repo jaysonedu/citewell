@@ -163,6 +163,7 @@
           </form>
           <ol id="source-search-results" class="source-search-results" hidden></ol>
           <p id="source-search-empty" class="empty-copy" hidden>No passages in this note match that search.</p>
+          <button type="button" id="bookmark-passage" hidden>Bookmark this passage</button>
           <form id="replace-form" class="upload-form" hidden>
             <label for="replace-text">Replace this note</label>
             <textarea id="replace-text" name="text" rows="6" required></textarea>
@@ -215,6 +216,11 @@
           <h3>Saved queries</h3>
           <ol id="saved-queries"></ol>
           <p id="saved-empty" class="empty-copy">No saved queries yet.</p>
+        </section>
+        <section class="bookmarks">
+          <h3>Passage bookmarks</h3>
+          <ol id="bookmarks"></ol>
+          <p id="bookmarks-empty" class="empty-copy">No passage bookmarks yet.</p>
         </section>
       </aside>
     </main>
