@@ -437,8 +437,24 @@ button:disabled {
 
 .export-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 16px 0 0;
+}
+
+.cite-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cite-heading h2 {
+  margin: 0;
+}
+
+.card-actions {
+  margin: 10px 0 0;
 }
 
 .saved,

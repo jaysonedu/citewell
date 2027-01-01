@@ -15,7 +15,7 @@ from citewell.catalog import (
     index_is_stale,
     validate_corpus,
 )
-from citewell.citations import format_citations
+from citewell.citations import copy_citation_text, copy_citations_text, format_citations
 from citewell.collections import intersect_doc_ids, resolve_collection_filter
 from citewell.embeddings import (
     HASH_ENCODER_NAME,
@@ -351,6 +351,35 @@ def cmd_upload(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_copy(args: argparse.Namespace) -> int:
+    embedder = _resolve(args.embedder)
+    index = load_index(args.index)
+    _selected_tag, tag_doc_ids = resolve_tag_filter(args.tag, args.corpus)
+    _selected_collection, collection_doc_ids = resolve_collection_filter(
+        args.collection, args.corpus
+    )
+    allowed_doc_ids = intersect_doc_ids(tag_doc_ids, collection_doc_ids)
+    result = answer_question(
+        index,
+        args.question,
+        embedder,
+        k=args.k,
+        mode=args.mode,
+        rerank=args.rerank,
+        max_per_doc=args.max_per_doc,
+        allowed_doc_ids=allowed_doc_ids,
+    )
+    citations = result.citations
+    if args.index_number is not None:
+        if args.index_number < 1 or args.index_number > len(citations):
+            raise ValueError(f"Citation index out of range: {args.index_number}")
+        content = copy_citation_text(citations[args.index_number - 1])
+    else:
+        content = copy_citations_text(citations, question=args.question)
+    print(content)
+    return 0
+
+
 def cmd_export(args: argparse.Namespace) -> int:
     embedder = _resolve(args.embedder)
     index = load_index(args.index)
@@ -549,6 +578,19 @@ def build_parser() -> argparse.ArgumentParser:
     _add_shared(status)
     status.add_argument("--corpus", type=Path, default=default_corpus_dir())
     status.set_defaults(func=cmd_status)
+
+    copy = sub.add_parser("copy", help="Print one citation or the current answer's citations")
+    _add_shared(copy)
+    copy.add_argument("question")
+    copy.add_argument("--citation", dest="index_number", type=int)
+    copy.add_argument("--k", type=int, default=4)
+    copy.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
+    copy.add_argument("--rerank", action="store_true")
+    copy.add_argument("--max-per-doc", type=int, default=2)
+    copy.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    copy.add_argument("--tag")
+    copy.add_argument("--collection")
+    copy.set_defaults(func=cmd_copy)
 
     export = sub.add_parser("export", help="Export an answer and its citations")
     _add_shared(export)

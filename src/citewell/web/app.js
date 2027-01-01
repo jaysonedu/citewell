@@ -27,6 +27,8 @@ const exportActionsEl = document.getElementById("export-actions");
 const exportMarkdownEl = document.getElementById("export-markdown");
 const exportJsonEl = document.getElementById("export-json");
 const exportSessionEl = document.getElementById("export-session");
+const copyCitationsEl = document.getElementById("copy-citations");
+let lastAnswer = null;
 const uploadFormEl = document.getElementById("upload-form");
 const uploadFilenameEl = document.getElementById("upload-filename");
 const uploadTextEl = document.getElementById("upload-text");
@@ -124,6 +126,49 @@ function renderEmptyAnswer() {
 function renderEmptyCitations() {
   citationsEl.classList.add("empty");
   citationsEl.innerHTML = `<p class="empty-copy">No cards yet. Sources are listed only after a lookup.</p>`;
+  lastAnswer = null;
+  if (copyCitationsEl) {
+    copyCitationsEl.hidden = true;
+  }
+}
+
+function citationCopyText(citation) {
+  const title = citation.title || citation.doc_id || "Untitled";
+  const source = citation.chunk_id
+    ? `${citation.doc_id} / ${citation.chunk_id}`
+    : citation.doc_id || "";
+  const snippet = String(citation.snippet || "").replace(/\s+/g, " ").trim();
+  return `${title} (${source})\n"${snippet}"`;
+}
+
+function citationsCopyText(payload) {
+  const citations = (payload && payload.citations) || [];
+  if (payload && payload.abstained) {
+    return `${payload.question || ""}\n\nNo citations.`.trim();
+  }
+  if (!citations.length) {
+    return "No citations.";
+  }
+  const body = citations.map((citation) => citationCopyText(citation)).join("\n\n");
+  return payload && payload.question ? `${payload.question}\n\n${body}` : body;
+}
+
+async function copyText(content, successMessage) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(content);
+    } else {
+      const area = document.createElement("textarea");
+      area.value = content;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    setStatus(successMessage);
+  } catch (_error) {
+    setStatus("Could not copy that citation.", true);
+  }
 }
 
 function renderEmptyInspector() {
@@ -253,6 +298,9 @@ function renderAnswer(payload) {
 }
 
 function renderCitations(citations, abstained = false) {
+  if (copyCitationsEl) {
+    copyCitationsEl.hidden = false;
+  }
   if (abstained) {
     citationsEl.classList.remove("empty");
     citationsEl.innerHTML = `<p class="empty-copy">The reading room abstained, so no citation cards are offered as support.</p>`;
@@ -276,6 +324,9 @@ function renderCitations(citations, abstained = false) {
           </h3>
           <blockquote>“${escapeHtml(citation.snippet)}”</blockquote>
           <p class="card-scores">${escapeHtml(scoreLine(citation))}</p>
+          <p class="card-actions">
+            <button type="button" class="text-link" data-copy-citation="${index}">Copy citation</button>
+          </p>
         </article>
       `
     )
@@ -561,6 +612,7 @@ async function submitQuestion() {
       index_encoder: payload.index_encoder || runtimeAlignment.index_encoder,
       aligned: payload.aligned,
     });
+    lastAnswer = payload;
     renderAnswer(payload);
     renderCitations(payload.citations || [], Boolean(payload.abstained));
     if (exportActionsEl) {
@@ -812,7 +864,27 @@ chipsEl.addEventListener("click", (event) => {
   form.requestSubmit();
 });
 
+if (copyCitationsEl) {
+  copyCitationsEl.addEventListener("click", () => {
+    if (!lastAnswer) {
+      setStatus("Look up a question before copying citations.", true);
+      return;
+    }
+    copyText(citationsCopyText(lastAnswer), "Copied the current answer's citations.");
+  });
+}
+
 document.body.addEventListener("click", (event) => {
+  const copyOne = event.target.closest("[data-copy-citation]");
+  if (copyOne) {
+    const citation = ((lastAnswer && lastAnswer.citations) || [])[Number(copyOne.dataset.copyCitation)];
+    if (!citation) {
+      setStatus("That citation is no longer on the page.", true);
+      return;
+    }
+    copyText(citationCopyText(citation), "Copied one citation.");
+    return;
+  }
   const link = event.target.closest("[data-doc-id]");
   if (link) {
     openDocument(link.dataset.docId, {
