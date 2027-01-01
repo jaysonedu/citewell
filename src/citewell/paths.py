@@ -63,3 +63,6 @@ def default_answer_feedback_path() -> Path:
 
 def default_source_notes_path() -> Path:
     return repo_root() / ".citewell" / "source-notes.json"
+
+def default_unanswered_path() -> Path:
+    return repo_root() / ".citewell" / "unanswered.json"

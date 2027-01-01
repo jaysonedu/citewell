@@ -58,6 +58,7 @@ from citewell.paths import (
     default_session_path,
     default_settings_path,
     default_source_notes_path,
+    default_unanswered_path,
 )
 from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
 from citewell.related import related_sources
@@ -74,6 +75,13 @@ from citewell.source_notes import (
 )
 from citewell.source_search import search_source
 from citewell.tags import resolve_tag_filter
+from citewell.unanswered import (
+    clear_unanswered,
+    dismiss_unanswered,
+    format_unanswered,
+    record_outcome,
+    summarize_unanswered,
+)
 from citewell.upload import upload_document
 
 
@@ -211,6 +219,7 @@ def cmd_ask(args: argparse.Namespace) -> int:
     payload["tag"] = selected_tag
     payload["collection"] = selected_collection
     record_session_lookup(payload, args.session)
+    record_outcome(result, args.unanswered, tag=selected_tag, collection=selected_collection)
     if result.abstained:
         print("Abstain")
         print(result.answer)
@@ -685,6 +694,21 @@ def cmd_recent(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_unanswered(args: argparse.Namespace) -> int:
+    if args.clear:
+        clear_unanswered(args.unanswered)
+        print("cleared unanswered questions")
+        return 0
+    if args.dismiss:
+        if not dismiss_unanswered(args.dismiss, args.unanswered):
+            raise ValueError(f"Unknown unanswered question: {args.dismiss}")
+        print(f"dismissed {args.dismiss}")
+        return 0
+    summary = summarize_unanswered(args.unanswered)
+    print(json.dumps(summary, indent=2) if args.json else format_unanswered(summary))
+    return 0
+
+
 def cmd_notes(args: argparse.Namespace) -> int:
     path = args.notes
     if args.notes_command == "list":
@@ -888,6 +912,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--collection")
     ask.add_argument("--recent", type=Path, default=default_recent_questions_path())
     ask.add_argument("--session", type=Path, default=default_session_path())
+    ask.add_argument("--unanswered", type=Path, default=default_unanswered_path())
     ask.set_defaults(func=cmd_ask)
 
     ev = sub.add_parser("eval", help="Report answerable Recall@k/MRR and abstain accuracy")
@@ -996,6 +1021,13 @@ def build_parser() -> argparse.ArgumentParser:
     recent.add_argument("--json", action="store_true")
     recent.add_argument("--clear", action="store_true")
     recent.set_defaults(func=cmd_recent)
+
+    unanswered = sub.add_parser("unanswered", help="List or dismiss questions that abstained")
+    unanswered.add_argument("--unanswered", type=Path, default=default_unanswered_path())
+    unanswered.add_argument("--dismiss", metavar="ID")
+    unanswered.add_argument("--clear", action="store_true")
+    unanswered.add_argument("--json", action="store_true")
+    unanswered.set_defaults(func=cmd_unanswered)
 
     notes = sub.add_parser("notes", help="List, save, or clear personal notes on source documents")
     notes_sub = notes.add_subparsers(dest="notes_command", required=True)

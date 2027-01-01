@@ -1120,6 +1120,7 @@ async function submitQuestion() {
       exportActionsEl.hidden = false;
     }
     await loadRecentQuestions();
+    await loadUnanswered();
     loadHealth();
     if (!payload.abstained && payload.citations && payload.citations[0]) {
       openDocument(payload.citations[0].doc_id, passageFromCitation(payload.citations[0]));
@@ -1745,6 +1746,82 @@ runAblationEl.addEventListener("click", async () => {
   }
 });
 
+const unansweredEl = document.getElementById("unanswered");
+const unansweredSummaryEl = document.getElementById("unanswered-summary");
+const unansweredGapsEl = document.getElementById("unanswered-gaps");
+const clearUnansweredEl = document.getElementById("clear-unanswered");
+let unanswered = [];
+
+function renderUnanswered(summary) {
+  unanswered = summary.questions || [];
+  const empty = unanswered.length === 0;
+  clearUnansweredEl.hidden = empty;
+  const gaps = summary.gap_terms || [];
+  unansweredGapsEl.hidden = gaps.length === 0;
+  unansweredGapsEl.textContent = `Missing terms: ${gaps.map((gap) => `${gap.term} (${gap.questions})`).join(", ")}`;
+  unansweredSummaryEl.textContent = empty
+    ? "No unanswered questions. Questions the handbook cannot answer are collected here."
+    : `${summary.count} ${summary.count === 1 ? "question" : "questions"} across ${summary.total_asks} ${summary.total_asks === 1 ? "ask" : "asks"}`;
+  unansweredEl.innerHTML = unanswered
+    .map((item, index) => {
+      const reason = item.reason === "no_hits" ? "no matching passages" : `coverage ${Math.round(item.coverage * 100)}%`;
+      const scope = [item.tag && `tag ${item.tag}`, item.collection && `collection ${item.collection}`].filter(Boolean);
+      const meta = [`asked ${item.count}×`, reason, ...scope].join(" · ");
+      const missing = (item.missing_terms || []).join(", ");
+      const closest = item.closest
+        ? `<button type="button" class="text-link" data-closest="${escapeHtml(item.closest.doc_id)}">Closest: ${escapeHtml(item.closest.title)}</button>`
+        : "";
+      return `
+        <li>
+          <strong>${escapeHtml(item.question)}</strong>
+          <span class="unanswered-meta">${escapeHtml(meta)}${missing ? ` · missing ${escapeHtml(missing)}` : ""}</span>
+          <span class="unanswered-actions">
+            <button type="button" class="text-link" data-retry="${index}">Ask again</button>
+            ${closest}
+            <button type="button" class="text-link" data-dismiss="${escapeHtml(item.id)}">Dismiss</button>
+          </span>
+        </li>`;
+    })
+    .join("");
+}
+
+async function loadUnanswered(path = "/unanswered", method = "GET") {
+  try {
+    const response = await fetch(path, { method });
+    if (!response.ok) {
+      throw new Error("Could not load unanswered questions.");
+    }
+    renderUnanswered(await response.json());
+  } catch (error) {
+    unansweredSummaryEl.textContent = error.message;
+  }
+}
+
+unansweredEl.addEventListener("click", (event) => {
+  const target = event.target.closest("button");
+  if (!target) {
+    return;
+  }
+  if (target.dataset.dismiss) {
+    loadUnanswered(`/unanswered/${encodeURIComponent(target.dataset.dismiss)}`, "DELETE");
+  } else if (target.dataset.closest) {
+    openDocument(target.dataset.closest);
+    readerEl.scrollIntoView({ block: "center" });
+  } else if (target.dataset.retry !== undefined) {
+    const item = unanswered[Number(target.dataset.retry)];
+    questionEl.value = item.question;
+    modeEl.value = item.mode || "hybrid";
+    kEl.value = item.k || 4;
+    kValueEl.textContent = kEl.value;
+    askTagEl.value = item.tag || "";
+    askCollectionEl.value = item.collection || "";
+    form.scrollIntoView({ block: "start" });
+    submitQuestion();
+  }
+});
+
+clearUnansweredEl.addEventListener("click", () => loadUnanswered("/unanswered", "DELETE"));
+
 renderEmptyAnswer();
 renderEmptyCitations();
 renderEmptyInspector();
@@ -1756,3 +1833,5 @@ loadRecentQuestions();
 loadBookmarks();
 loadCitationStyle();
 loadSettings();
+
+loadUnanswered();
