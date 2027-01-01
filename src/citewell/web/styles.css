@@ -562,6 +562,33 @@ button:disabled {
   line-height: 1.6;
 }
 
+.related-sources {
+  margin-top: 16px;
+}
+
+.related-sources[hidden] {
+  display: none;
+}
+
+.related-sources h3 {
+  margin-bottom: 8px;
+  font-size: 1rem;
+}
+
+.related-sources ol {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--ink-soft);
+  line-height: 1.7;
+}
+
+.related-excerpt {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
 .upload-form input,
 .upload-form textarea {
   width: 100%;

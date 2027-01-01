@@ -47,6 +47,9 @@ from citewell.paths import (
     default_source_notes_path,
 )
 from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
+from citewell.related import DEFAULT_LIMIT as RELATED_DEFAULT_LIMIT
+from citewell.related import MAX_LIMIT as RELATED_MAX_LIMIT
+from citewell.related import related_sources
 from citewell.replace import replace_document
 from citewell.rerank import rerank_available
 from citewell.retrieve import (
@@ -489,6 +492,35 @@ def update_document(doc_id: str, payload: ReplaceRequest) -> dict[str, object]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     reset_runtime()
+    return result
+
+
+@app.get("/documents/{doc_id}/related")
+def related_documents(
+    doc_id: str,
+    k: int = Query(default=RELATED_DEFAULT_LIMIT, ge=1, le=RELATED_MAX_LIMIT),
+    mode: str = Query(default="hybrid"),
+) -> dict[str, object]:
+    try:
+        get_document(doc_id, default_corpus_dir())
+        mode = normalize_mode(mode)
+        index, embedder = get_runtime()
+        result = related_sources(
+            index,
+            embedder,
+            doc_id,
+            k=k,
+            mode=mode,
+            corpus_dir=default_corpus_dir(),
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    encoder = getattr(embedder, "name", HASH_ENCODER_NAME)
+    result["encoder"] = encoder
+    result["index_encoder"] = index.encoder_name
+    result["aligned"] = encoders_aligned(encoder, index.encoder_name)
     return result
 
 
