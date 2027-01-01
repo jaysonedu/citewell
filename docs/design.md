@@ -18,6 +18,8 @@ Citation copy returns clipboard text for one card or for every citation on the c
 
 Document upload accepts a markdown note whose front matter includes a stable `id`. The filename must be a simple `*.md` name. citewell rejects a duplicate filename or document id unless `replace` is set, writes the note into the corpus directory, and rebuilds the hybrid index with the active query encoder. `POST /documents` and `citewell upload` share that path.
 
+Document replace rewrites an existing note by id. The replacement front matter must keep that id. citewell writes the note, rebuilds the hybrid index with the active query encoder, and leaves `/ready` aligned. `PUT /documents/{doc_id}` and `citewell replace` share that path.
+
 Reading-room defaults live in `.citewell/settings.json`: retrieval mode, `k`, `max_per_doc`, and whether rerank starts checked. `GET /settings`, `PUT /settings`, and `citewell settings` read or replace that file. The reading room applies the saved defaults to the question form and sends `max_per_doc` with each lookup.
 
 ## Sparse and dense indexes
