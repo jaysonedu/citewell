@@ -59,3 +59,7 @@ def default_citation_style_path() -> Path:
 
 def default_answer_feedback_path() -> Path:
     return repo_root() / ".citewell" / "answer-feedback.json"
+
+
+def default_source_notes_path() -> Path:
+    return repo_root() / ".citewell" / "source-notes.json"

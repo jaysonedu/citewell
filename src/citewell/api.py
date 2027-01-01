@@ -44,6 +44,7 @@ from citewell.paths import (
     default_saved_queries_path,
     default_session_path,
     default_settings_path,
+    default_source_notes_path,
 )
 from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
 from citewell.replace import replace_document
@@ -58,6 +59,12 @@ from citewell.retrieve import (
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
 from citewell.session import clear_session, export_session, load_session, record_session_lookup
 from citewell.settings import load_settings, save_settings
+from citewell.source_notes import (
+    delete_source_note,
+    get_source_note,
+    load_source_notes,
+    save_source_note,
+)
 from citewell.source_search import DEFAULT_LIMIT, MAX_LIMIT, QUERY_MAX_LENGTH, search_source
 from citewell.tags import resolve_tag_filter
 from citewell.upload import upload_document
@@ -139,6 +146,11 @@ class BookmarkRequest(BaseModel):
 class AnswerFeedbackRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     helpful: bool
+
+
+class SourceNoteRequest(BaseModel):
+    doc_id: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=1, max_length=2000)
 
 
 @app.middleware("http")
@@ -512,6 +524,10 @@ def document_preview(
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     payload = document_payload(document)
+    try:
+        payload["source_note"] = get_source_note(document.doc_id, default_source_notes_path())
+    except ValueError:
+        payload["source_note"] = None
     if snippet or start is not None or end is not None:
         payload["highlight"] = locate_passage(
             document.text,
@@ -652,6 +668,52 @@ def ask(payload: AskRequest) -> dict[str, object]:
     except ValueError:
         body["feedback"] = None
     return body
+
+
+@app.get("/source-notes")
+def list_source_notes() -> dict[str, object]:
+    try:
+        return {"notes": load_source_notes(default_source_notes_path())}
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/source-notes/{doc_id}")
+def read_source_note(doc_id: str) -> dict[str, object]:
+    try:
+        get_document(doc_id, default_corpus_dir())
+        return {"note": get_source_note(doc_id, default_source_notes_path())}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.put("/source-notes")
+def update_source_note(payload: SourceNoteRequest) -> dict[str, object]:
+    try:
+        document = get_document(payload.doc_id, default_corpus_dir())
+        return save_source_note(
+            document.doc_id,
+            payload.text,
+            title=document.title,
+            path=default_source_notes_path(),
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/source-notes/{doc_id}")
+def remove_source_note(doc_id: str) -> dict[str, object]:
+    try:
+        get_document(doc_id, default_corpus_dir())
+        return delete_source_note(doc_id, default_source_notes_path())
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/answer-feedback")

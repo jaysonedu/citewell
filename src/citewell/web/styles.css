@@ -518,8 +518,32 @@ button:disabled {
 }
 
 .source-search[hidden],
-.source-search-results[hidden] {
+.source-search-results[hidden],
+.source-note[hidden] {
   display: none;
+}
+
+.source-note {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.source-note textarea {
+  min-height: 72px;
+  padding: 10px 12px;
+  font-size: 0.95rem;
+}
+
+.source-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.source-note textarea:focus {
+  outline: 2px solid var(--oxblood);
+  outline-offset: 2px;
 }
 
 .source-search input {

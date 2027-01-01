@@ -53,6 +53,10 @@ const bookmarkPassageEl = document.getElementById("bookmark-passage");
 const bookmarksEl = document.getElementById("bookmarks");
 const bookmarksEmptyEl = document.getElementById("bookmarks-empty");
 const citationStyleEl = document.getElementById("citation-style");
+const sourceNoteFormEl = document.getElementById("source-note-form");
+const sourceNoteTextEl = document.getElementById("source-note-text");
+const sourceNoteSavedEl = document.getElementById("source-note-saved");
+const clearSourceNoteEl = document.getElementById("clear-source-note");
 let citationStyle = "card";
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
@@ -209,6 +213,34 @@ function renderEmptyReader() {
     bookmarkPassageEl.hidden = true;
   }
   clearSourceSearch();
+  clearSourceNoteForm();
+}
+
+function clearSourceNoteForm() {
+  if (sourceNoteFormEl) {
+    sourceNoteFormEl.hidden = true;
+  }
+  if (sourceNoteTextEl) {
+    sourceNoteTextEl.value = "";
+  }
+  if (sourceNoteSavedEl) {
+    sourceNoteSavedEl.hidden = true;
+    sourceNoteSavedEl.textContent = "";
+  }
+}
+
+function showSourceNote(note) {
+  if (sourceNoteFormEl) {
+    sourceNoteFormEl.hidden = false;
+  }
+  const text = note && note.text ? String(note.text) : "";
+  if (sourceNoteTextEl) {
+    sourceNoteTextEl.value = text;
+  }
+  if (sourceNoteSavedEl) {
+    sourceNoteSavedEl.hidden = !text;
+    sourceNoteSavedEl.textContent = text ? "Saved personal note." : "";
+  }
 }
 
 function clearSourceSearch() {
@@ -626,6 +658,7 @@ async function openDocument(docId, passage = null) {
       }
     }
     showSourceSearch();
+    showSourceNote(payload.source_note);
     if (bookmarkPassageEl) {
       bookmarkPassageEl.hidden = !(payload.highlight && payload.highlight.start != null);
     }
@@ -643,6 +676,7 @@ async function openDocument(docId, passage = null) {
       bookmarkPassageEl.hidden = true;
     }
     clearSourceSearch();
+    clearSourceNoteForm();
   }
 }
 
@@ -1155,6 +1189,50 @@ if (sourceSearchFormEl) {
   sourceSearchFormEl.addEventListener("submit", async (event) => {
     event.preventDefault();
     await searchOpenNote(sourceSearchEl ? sourceSearchEl.value : "");
+  });
+}
+
+if (sourceNoteFormEl) {
+  sourceNoteFormEl.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!openNote || !openNote.doc_id) {
+      setStatus("Open a source before saving a personal note.", true);
+      return;
+    }
+    const text = sourceNoteTextEl ? sourceNoteTextEl.value : "";
+    const response = await fetch("/source-notes", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ doc_id: openNote.doc_id, text }),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      const detail = payload.detail || "Could not save that personal note.";
+      setStatus(typeof detail === "string" ? detail : "Could not save that personal note.", true);
+      return;
+    }
+    openNote.source_note = payload;
+    showSourceNote(payload);
+    setStatus("Personal note saved.");
+  });
+}
+
+if (clearSourceNoteEl) {
+  clearSourceNoteEl.addEventListener("click", async () => {
+    if (!openNote || !openNote.doc_id) {
+      setStatus("Open a source before clearing a personal note.", true);
+      return;
+    }
+    const response = await fetch(`/source-notes/${encodeURIComponent(openNote.doc_id)}`, {
+      method: "DELETE",
+    });
+    if (!response.ok && response.status !== 404) {
+      setStatus("Could not clear that personal note.", true);
+      return;
+    }
+    openNote.source_note = null;
+    showSourceNote(null);
+    setStatus("Personal note cleared.");
   });
 }
 

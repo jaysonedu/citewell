@@ -173,6 +173,21 @@
           <ol id="source-search-results" class="source-search-results" hidden></ol>
           <p id="source-search-empty" class="empty-copy" hidden>No passages in this note match that search.</p>
           <button type="button" id="bookmark-passage" hidden>Bookmark this passage</button>
+          <form id="source-note-form" class="source-note" hidden>
+            <label for="source-note-text">Personal note</label>
+            <textarea
+              id="source-note-text"
+              name="text"
+              rows="3"
+              maxlength="2000"
+              placeholder="A note for when this source is reopened"
+            ></textarea>
+            <p id="source-note-saved" class="hint" hidden></p>
+            <div class="source-note-actions">
+              <button type="submit">Save note</button>
+              <button type="button" id="clear-source-note">Clear note</button>
+            </div>
+          </form>
           <form id="replace-form" class="upload-form" hidden>
             <label for="replace-text">Replace this note</label>
             <textarea id="replace-text" name="text" rows="6" required></textarea>

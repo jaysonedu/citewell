@@ -49,6 +49,7 @@ from citewell.paths import (
     default_saved_queries_path,
     default_session_path,
     default_settings_path,
+    default_source_notes_path,
 )
 from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
 from citewell.replace import replace_document
@@ -56,6 +57,12 @@ from citewell.retrieve import ingest_and_index
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
 from citewell.session import clear_session, export_session, load_session, record_session_lookup
 from citewell.settings import load_settings, save_settings
+from citewell.source_notes import (
+    delete_source_note,
+    get_source_note,
+    load_source_notes,
+    save_source_note,
+)
 from citewell.source_search import search_source
 from citewell.tags import resolve_tag_filter
 from citewell.upload import upload_document
@@ -549,6 +556,45 @@ def cmd_recent(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_notes(args: argparse.Namespace) -> int:
+    path = args.notes
+    if args.notes_command == "list":
+        notes = load_source_notes(path)
+        if args.json:
+            print(json.dumps({"notes": notes}, indent=2))
+            return 0
+        if not notes:
+            print("No source notes.")
+            return 0
+        for item in notes:
+            print(f"{item['doc_id']}  {item['text']}")
+        return 0
+    if args.notes_command == "show":
+        document = get_document(args.doc_id, args.corpus)
+        stored = get_source_note(document.doc_id, path)
+        if args.json:
+            print(json.dumps({"note": stored}, indent=2))
+            return 0
+        if stored is None:
+            print("No personal note on that source.")
+            return 0
+        print(stored["text"])
+        return 0
+    if args.notes_command == "save":
+        document = get_document(args.doc_id, args.corpus)
+        record = save_source_note(
+            document.doc_id,
+            args.text,
+            title=document.title,
+            path=path,
+        )
+        print(f"saved {record['doc_id']}")
+        return 0
+    delete_source_note(args.doc_id, path)
+    print(f"cleared {args.doc_id}")
+    return 0
+
+
 def cmd_bookmarks(args: argparse.Namespace) -> int:
     path = args.bookmarks
     if args.bookmarks_command == "list":
@@ -777,6 +823,29 @@ def build_parser() -> argparse.ArgumentParser:
     recent.add_argument("--json", action="store_true")
     recent.add_argument("--clear", action="store_true")
     recent.set_defaults(func=cmd_recent)
+
+    notes = sub.add_parser("notes", help="List, save, or clear personal notes on source documents")
+    notes_sub = notes.add_subparsers(dest="notes_command", required=True)
+    notes_list = notes_sub.add_parser("list", help="List personal source notes")
+    notes_list.add_argument("--notes", type=Path, default=default_source_notes_path())
+    notes_list.add_argument("--json", action="store_true")
+    notes_list.set_defaults(func=cmd_notes)
+    notes_show = notes_sub.add_parser("show", help="Show the personal note on one source")
+    notes_show.add_argument("doc_id")
+    notes_show.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    notes_show.add_argument("--notes", type=Path, default=default_source_notes_path())
+    notes_show.add_argument("--json", action="store_true")
+    notes_show.set_defaults(func=cmd_notes)
+    notes_save = notes_sub.add_parser("save", help="Save a personal note on one source")
+    notes_save.add_argument("doc_id")
+    notes_save.add_argument("--text", required=True)
+    notes_save.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    notes_save.add_argument("--notes", type=Path, default=default_source_notes_path())
+    notes_save.set_defaults(func=cmd_notes, json=False)
+    notes_clear = notes_sub.add_parser("clear", help="Clear the personal note on one source")
+    notes_clear.add_argument("doc_id")
+    notes_clear.add_argument("--notes", type=Path, default=default_source_notes_path())
+    notes_clear.set_defaults(func=cmd_notes, json=False)
 
     bookmarks = sub.add_parser("bookmarks", help="List, save, or delete passage bookmarks")
     bookmarks_sub = bookmarks.add_subparsers(dest="bookmarks_command", required=True)
