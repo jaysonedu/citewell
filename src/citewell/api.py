@@ -27,6 +27,7 @@ from citewell.embeddings import (
 )
 from citewell.export import export_answer
 from citewell.index import HybridIndex, load_index
+from citewell.passage import locate_passage
 from citewell.paths import (
     default_corpus_dir,
     default_index_dir,
@@ -339,12 +340,25 @@ def create_document(payload: UploadRequest) -> dict[str, object]:
 
 
 @app.get("/documents/{doc_id}")
-def document_preview(doc_id: str) -> dict[str, object]:
+def document_preview(
+    doc_id: str,
+    start: int | None = Query(default=None, ge=0),
+    end: int | None = Query(default=None, ge=0),
+    snippet: str | None = Query(default=None, max_length=2000),
+) -> dict[str, object]:
     try:
         document = get_document(doc_id, default_corpus_dir())
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return document_payload(document)
+    payload = document_payload(document)
+    if snippet or start is not None or end is not None:
+        payload["highlight"] = locate_passage(
+            document.text,
+            snippet=snippet,
+            start=start,
+            end=end,
+        )
+    return payload
 
 
 def _run_search(
