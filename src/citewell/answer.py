@@ -37,6 +37,7 @@ class AnswerResult:
         sources: list[dict[str, object]] | None = None,
         grounded: bool = True,
         cutoff: float = 0.0,
+        passage_rerank: bool = False,
         dropped: list[Hit] | None = None,
     ) -> None:
         self.question = question
@@ -54,6 +55,7 @@ class AnswerResult:
         self.sources = sources or []
         self.grounded = grounded
         self.cutoff = cutoff
+        self.passage_rerank = passage_rerank
         self.dropped = dropped or []
 
     def to_dict(self) -> dict[str, object]:
@@ -90,6 +92,7 @@ class AnswerResult:
                 "max_per_doc": self.max_per_doc,
                 "hits": [hit_debug_dict(hit) for hit in self.hits],
                 "cutoff": self.cutoff,
+                "passage_rerank": self.passage_rerank,
                 "dropped": [hit_debug_dict(hit) for hit in self.dropped],
             },
             "abstained": self.abstained,
@@ -141,6 +144,7 @@ def answer_question(
     max_per_doc: int = DEFAULT_MAX_PER_DOC,
     allowed_doc_ids: set[str] | None = None,
     cutoff: float = 0.0,
+    passage_rerank: bool = False,
 ) -> AnswerResult:
     question = question.strip()
     if not question:
@@ -157,6 +161,7 @@ def answer_question(
         rerank=rerank,
         max_per_doc=max_per_doc,
         allowed_doc_ids=allowed_doc_ids,
+        passage_rerank=passage_rerank,
     )
     encoder = getattr(embedder, "name", "")
     coverage = content_coverage(question, hits)
@@ -176,6 +181,7 @@ def answer_question(
             coverage=coverage,
             abstain_reason=reason,
             cutoff=cutoff,
+            passage_rerank=passage_rerank,
         )
 
     # Abstention is decided on the full list, so the cutoff only trims answers.
@@ -223,5 +229,6 @@ def answer_question(
         sources=sources,
         grounded=True,
         cutoff=cutoff,
+        passage_rerank=passage_rerank,
         dropped=dropped,
     )

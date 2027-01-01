@@ -33,8 +33,10 @@ from citewell.evaluate import (
     MetricRow,
     build_eval_report,
     evaluate_cutoff,
+    evaluate_passage_rerank,
     format_cutoff_table,
     format_eval_table,
+    format_rerank_table,
     load_questions,
     write_eval_report,
 )
@@ -93,10 +95,15 @@ def _add_answer_options(parser: argparse.ArgumentParser) -> None:
         default=0.0,
         help=f"Drop passages below this share of the best score (default {DEFAULT_CUTOFF})",
     )
+    parser.add_argument(
+        "--passage-rerank",
+        action="store_true",
+        help="Rescore candidates with the offline passage reranker",
+    )
 
 
 def _answer_options(args: argparse.Namespace) -> dict[str, object]:
-    return {"cutoff": args.cutoff}
+    return {"cutoff": args.cutoff, "passage_rerank": args.passage_rerank}
 
 
 def _resolve(name: str):
@@ -297,12 +304,18 @@ def cmd_eval(args: argparse.Namespace) -> int:
     )
     if args.cutoff > 0.0:
         rows = [
-            evaluate_cutoff(index, embedder, questions, cutoff=value, k=args.k, rerank=args.rerank)
+            evaluate_cutoff(index, embedder, questions, cutoff=value, k=args.k, rerank=args.rerank,
+                            passage_rerank=args.passage_rerank)
             for value in (0.0, args.cutoff)
         ]
         report["cutoff"] = rows
         print()
         print(format_cutoff_table(rows))
+    if args.passage_rerank:
+        rows = evaluate_passage_rerank(index, embedder, questions, k=args.k)
+        report["passage_rerank"] = rows
+        print()
+        print(format_rerank_table(rows))
     if args.json:
         write_eval_report(report, args.json)
         print(f"wrote {args.json}")

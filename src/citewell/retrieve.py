@@ -12,6 +12,7 @@ from citewell.fusion import reciprocal_rank_fusion
 from citewell.index import HybridIndex, build_index, load_index, save_index
 from citewell.ingest import ingest_corpus
 from citewell.models import Hit
+from citewell.passage_rerank import rerank_passages
 from citewell.paths import default_corpus_dir, default_index_dir
 from citewell.rerank import try_reranker
 
@@ -221,6 +222,7 @@ def search(
     rerank: bool = False,
     max_per_doc: int = DEFAULT_MAX_PER_DOC,
     allowed_doc_ids: set[str] | None = None,
+    passage_rerank: bool = False,
 ) -> list[Hit]:
     if not query.strip():
         raise ValueError("Question is empty")
@@ -238,6 +240,11 @@ def search(
     debug = {"bm25_map": bm25_map, "dense_map": dense_map, "rrf_map": rrf_map}
     lookup = index.chunk_by_id()
 
+    def _select(hits: list[Hit]) -> list[Hit]:
+        if passage_rerank:
+            hits = rerank_passages(query, hits, index.chunks)
+        return diversify_hits(hits, k, max_per_doc=max_per_doc)
+
     def _allowed(chunk_id: str) -> bool:
         return allowed_doc_ids is None or lookup[chunk_id].doc_id in allowed_doc_ids
 
@@ -246,11 +253,11 @@ def search(
             item for item in _positive_bm25_pool(bm25_full, len(bm25_full)) if _allowed(item[0])
         ][:pool]
         hits = _hits_from_ids(index, ordered, "bm25", pool, **debug)
-        return diversify_hits(hits, k, max_per_doc=max_per_doc)
+        return _select(hits)
     if mode == "dense":
         ordered = [item for item in dense_full if _allowed(item[0])][:pool]
         hits = _hits_from_ids(index, ordered, "dense", pool, **debug)
-        return diversify_hits(hits, k, max_per_doc=max_per_doc)
+        return _select(hits)
 
     fused_ids = [(chunk_id, score) for chunk_id, score in rrf_map.items() if _allowed(chunk_id)]
     candidates = [lookup[chunk_id] for chunk_id, _ in fused_ids]
@@ -263,7 +270,7 @@ def search(
         ordered = fused_ids
         source = "hybrid"
     hits = _hits_from_ids(index, ordered, source, pool, **debug)
-    return diversify_hits(hits, k, max_per_doc=max_per_doc)
+    return _select(hits)
 
 
 def hit_debug_dict(hit: Hit) -> dict[str, object]:

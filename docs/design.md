@@ -38,6 +38,10 @@ After ranking, citewell diversifies the candidate pool. Each document may contri
 
 If rerank is requested and `cross-encoder/ms-marco-MiniLM-L-6-v2` can be loaded, the hybrid pool is rescored jointly. If the model is missing, the hybrid order stands. Tests pass without the cross-encoder.
 
+## Offline passage reranker
+
+`passage_rerank` rescores the first 12 candidates before diversification in any mode. Weights: original position 0.25, passage coverage 0.25, best two-sentence window 0.25, title coverage 0.15, whole-document coverage 0.10. Coverage uses stemmed content terms weighted by IDF from the indexed chunks, so no vectors are rebuilt. Rescored hits carry a `+passage` source suffix.
+
 ## Citation policy
 
 The answerer retrieves first and never searches the raw corpus on its own. Each hit becomes a citation with document id, title, chunk id, character span, and a quoted snippet. The snippet is one or two sentences from that chunk, chosen by token overlap with the question. If retrieval is empty, the answer says so and the citation list is empty. A non-empty hit list with no citations is treated as a bug.

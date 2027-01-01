@@ -130,6 +130,20 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 
 The default was chosen on this same 38-question set, so expect some loss of recall on new questions.
 
+### Offline passage reranker
+
+`--rerank` needs the optional cross-encoder. `--passage-rerank` (or `"passage_rerank": true` on `/ask`) works offline in every retrieval mode. It rescores the top 12 candidates with a fixed linear mix of their original rank and IDF-weighted coverage of the question in the passage, in its best two-sentence window, in its title, and across its whole document.
+
+`citewell eval --embedder hash --passage-rerank`, hybrid, `k = 5`:
+
+| split | R@5 off | R@5 on | MRR off | MRR on |
+| --- | ---: | ---: | ---: | ---: |
+| answerable | 0.974 | 1.000 | 0.819 | 0.910 |
+| handbook | 0.964 | 1.000 | 0.905 | 0.955 |
+| paraphrase | 1.000 | 1.000 | 0.578 | 0.783 |
+
+Abstain accuracy stays at 1.000. With the reranker and the 0.65 cutoff together, citation hit rate is 1.000 and citation precision is 0.722. The weights were checked against this same eval set.
+
 ## API
 
 | method | path | purpose |
@@ -204,6 +218,7 @@ Controls:
 - show an outline of the open source and jump to a section
 - list the sources cited in the current answer as a bibliography
 - drop loosely related passages with a relevance cutoff
+- reorder passages with the offline passage reranker
 - markdown and JSON export of the current answer and its citations
 - session export of every lookup in the current reading session
 - catalog export of holdings with titles, tags, collections, and SHA-256 hashes

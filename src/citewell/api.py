@@ -95,6 +95,7 @@ class AskRequest(BaseModel):
     tag: str | None = None
     collection: str | None = None
     cutoff: float = Field(default=0.0, ge=0.0, le=1.0)
+    passage_rerank: bool = False
 
 
 class SettingsRequest(BaseModel):
@@ -674,6 +675,7 @@ def ask(payload: AskRequest) -> dict[str, object]:
             max_per_doc=payload.max_per_doc,
             allowed_doc_ids=allowed_doc_ids,
             cutoff=payload.cutoff,
+            passage_rerank=payload.passage_rerank,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

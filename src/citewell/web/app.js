@@ -65,6 +65,7 @@ const readingOutlineEl = document.getElementById("reading-outline");
 const readingOutlineEmptyEl = document.getElementById("reading-outline-empty");
 const bibliographyEl = document.getElementById("bibliography");
 const bibliographyEmptyEl = document.getElementById("bibliography-empty");
+const passageRerankEl = document.getElementById("passage-rerank");
 const cutoffEl = document.getElementById("cutoff");
 const cutoffSummaryEl = document.getElementById("cutoff-summary");
 let citationStyle = "card";
@@ -467,6 +468,7 @@ function scoreLine(item) {
     `fused ${formatScore(item.rrf_score)} · ` +
     `BM25 #${formatRank(item.bm25_rank)} (${formatScore(item.bm25_score)}) · ` +
     `dense #${formatRank(item.dense_rank)} (${formatScore(item.dense_score)})` +
+    (String(item.source || "").endsWith("+passage") ? ` · rerank ${formatScore(item.score)}` : "") +
     (typeof item.relevance === "number" ? ` · relevance ${item.relevance.toFixed(2)}` : "")
   );
 }
@@ -495,7 +497,8 @@ function renderRetrievalMeta(payload) {
   const encoder = payload.encoder || retrieval.encoder || "";
   const cap = retrieval.max_per_doc ? ` · max ${retrieval.max_per_doc}/note` : "";
   retrievalMetaEl.hidden = false;
-  retrievalMetaEl.textContent = `Retrieval · mode ${mode} · k ${k} · encoder ${encoder}${cap}`;
+  const reranked = retrieval.passage_rerank ? " · passage rerank" : "";
+  retrievalMetaEl.textContent = `Retrieval · mode ${mode} · k ${k} · encoder ${encoder}${cap}${reranked}`;
 }
 
 function renderPassages(citations) {
@@ -707,6 +710,7 @@ function currentQuery() {
     rerank: Boolean(rerankEl && rerankEl.checked),
     max_per_doc: Number(readingSettings.max_per_doc || 2),
     cutoff: Number(cutoffEl.value),
+    passage_rerank: passageRerankEl.checked,
     tag: askTagEl && askTagEl.value ? askTagEl.value : null,
     collection: askCollectionEl && askCollectionEl.value ? askCollectionEl.value : null,
   };
