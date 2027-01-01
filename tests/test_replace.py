@@ -161,6 +161,9 @@ def test_replace_cli(tmp_path, capsys) -> None:
 def test_reading_room_exposes_replace_form() -> None:
     html = client.get("/").text
     assert 'id="replace-form"' in html
+    assert 'id="replace-form" class="upload-form" hidden' in html
     script = client.get("/static/app.js").text
+    styles = client.get("/static/styles.css").text
     assert 'method: "PUT"' in script
     assert "Replace and reindex" in html
+    assert ".upload-form[hidden]" in styles

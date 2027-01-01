@@ -474,6 +474,10 @@ button:disabled {
   margin-top: 16px;
 }
 
+.upload-form[hidden] {
+  display: none;
+}
+
 .upload-form input,
 .upload-form textarea {
   width: 100%;
