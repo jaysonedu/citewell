@@ -38,6 +38,7 @@ from citewell.export import export_answer
 from citewell.feedback import get_answer_feedback, load_answer_feedback, save_answer_feedback
 from citewell.index import load_index
 from citewell.models import Hit
+from citewell.outline import build_outline
 from citewell.paths import (
     default_answer_feedback_path,
     default_bookmarks_path,
@@ -311,6 +312,18 @@ def cmd_related(args: argparse.Namespace) -> int:
 def cmd_show(args: argparse.Namespace) -> int:
     document = get_document(args.doc_id, args.corpus)
     payload = document_payload(document)
+    if args.outline:
+        result = build_outline(document.text)
+        result["doc_id"] = document.doc_id
+        result["title"] = document.title
+        if args.json:
+            print(json.dumps(result, indent=2))
+            return 0
+        print(f"{payload['title']} ({payload['doc_id']})")
+        print(f"{result['count']} outline sections")
+        for section in result["sections"]:
+            print(f"{section['index']}. {section['start']}-{section['end']}  {section['title']}")
+        return 0
     if args.search:
         result = search_source(document.text, args.search)
         result["doc_id"] = document.doc_id
@@ -758,6 +771,11 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument("doc_id")
     show.add_argument("--corpus", type=Path, default=default_corpus_dir())
     show.add_argument("--search", help="Find matching passages inside this note")
+    show.add_argument(
+        "--outline",
+        action="store_true",
+        help="Print a reading outline for this note",
+    )
     show.add_argument("--json", action="store_true")
     show.set_defaults(func=cmd_show)
 
