@@ -131,6 +131,9 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 | `POST` | `/documents` | Upload a markdown note with front matter, then rebuild the index |
 | `POST` | `/ask` | `{ "question": "...", "k": 4, "mode": "hybrid", "max_per_doc": 2, "tag": "retrieval" }` → answer, citations, grouped sources, retrieval debug, or an abstain payload |
 | `POST` | `/export` | Same lookup fields plus `format` (`markdown`, `json`, or `text`) → downloadable citation export |
+| `GET` | `/session` | Lookups recorded in the current reading session |
+| `DELETE` | `/session` | Clear the current reading session |
+| `POST` | `/session-export` | `{ "format": "markdown" }` → downloadable export of the reading session |
 | `GET` | `/search` | `q`, `k`, `mode`, `max_per_doc`, optional `tag` → retrieval hits with BM25, dense, and RRF scores |
 | `GET` | `/recent-questions` | Short history of recent asks, separate from saved queries |
 | `DELETE` | `/recent-questions` | Clear the recent-question history |
@@ -158,6 +161,7 @@ Controls:
 - recent questions persisted on disk after each lookup, separate from saved queries
 - saved queries that persist on disk and can be replayed or removed
 - markdown and JSON export of the current answer and its citations
+- session export of every lookup in the current reading session
 - note upload that writes a markdown file and reindexes the corpus
 - a settings form for default mode, `k`, chunks per note, and rerank
 
@@ -201,7 +205,7 @@ citewell/
   docker-compose.yml
 ```
 
-Corpus commands: `catalog` lists notes with hashes, chunk counts, and tags, `catalog --tag retrieval` keeps notes with that tag, `show DOC_ID` prints one note, and `validate` checks front matter, ids, tags, and bodies. `ask --tag retrieval` searches only notes that carry the tag. `status` reports whether the index is stale and whether the query encoder matches the persisted index. `recent` lists the short ask history in `.citewell/recent-questions.json`, and `recent --clear` empties it. `saved list`, `saved add`, and `saved remove` keep named queries in `.citewell/saved-queries.json`. `export` writes the answer and citations as markdown, JSON, or plain text. `upload PATH` adds a note and rebuilds the index. `settings` shows or updates the reading-room defaults in `.citewell/settings.json`.
+Corpus commands: `catalog` lists notes with hashes, chunk counts, and tags, `catalog --tag retrieval` keeps notes with that tag, `show DOC_ID` prints one note, and `validate` checks front matter, ids, tags, and bodies. `ask --tag retrieval` searches only notes that carry the tag. `status` reports whether the index is stale and whether the query encoder matches the persisted index. `recent` lists the short ask history in `.citewell/recent-questions.json`, and `recent --clear` empties it. `saved list`, `saved add`, and `saved remove` keep named queries in `.citewell/saved-queries.json`. `export` writes the answer and citations as markdown, JSON, or plain text. `session --export markdown` writes every lookup recorded in the current reading session. `upload PATH` adds a note and rebuilds the index. `settings` shows or updates the reading-room defaults in `.citewell/settings.json`.
 
 ## License
 

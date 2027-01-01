@@ -26,6 +26,7 @@ const savedEmptyEl = document.getElementById("saved-empty");
 const exportActionsEl = document.getElementById("export-actions");
 const exportMarkdownEl = document.getElementById("export-markdown");
 const exportJsonEl = document.getElementById("export-json");
+const exportSessionEl = document.getElementById("export-session");
 const uploadFormEl = document.getElementById("upload-form");
 const uploadFilenameEl = document.getElementById("upload-filename");
 const uploadTextEl = document.getElementById("upload-text");
@@ -677,6 +678,33 @@ exportMarkdownEl.addEventListener("click", () => {
 exportJsonEl.addEventListener("click", () => {
   downloadExport("json");
 });
+
+async function downloadSessionExport(format) {
+  const response = await fetch("/session-export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ format }),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    const detail = payload.detail || "Could not export the reading session.";
+    setStatus(typeof detail === "string" ? detail : "Could not export the reading session.", true);
+    return;
+  }
+  const blob = new Blob([payload.content], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = payload.filename || "citewell-session.md";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+if (exportSessionEl) {
+  exportSessionEl.addEventListener("click", () => {
+    downloadSessionExport("markdown");
+  });
+}
 
 function applySettings(settings) {
   readingSettings = {

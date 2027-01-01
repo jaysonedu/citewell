@@ -33,6 +33,7 @@ from citewell.paths import (
     default_index_dir,
     default_recent_questions_path,
     default_saved_queries_path,
+    default_session_path,
     default_settings_path,
 )
 from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
@@ -45,6 +46,7 @@ from citewell.retrieve import (
     search,
 )
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
+from citewell.session import clear_session, export_session, load_session, record_session_lookup
 from citewell.settings import load_settings, save_settings
 from citewell.tags import resolve_tag_filter
 from citewell.upload import upload_document
@@ -84,6 +86,10 @@ class UploadRequest(BaseModel):
 
 
 class ExportRequest(AskRequest):
+    format: str = "markdown"
+
+
+class SessionExportRequest(BaseModel):
     format: str = "markdown"
 
 
@@ -462,7 +468,36 @@ def ask(payload: AskRequest) -> dict[str, object]:
         )
     except ValueError:
         pass
+    body["question"] = question
+    body["mode"] = mode
+    body["k"] = payload.k
+    body["max_per_doc"] = payload.max_per_doc
+    try:
+        record_session_lookup(body, default_session_path())
+    except ValueError:
+        pass
     return body
+
+
+@app.get("/session")
+def read_session() -> dict[str, object]:
+    try:
+        return {"lookups": load_session(default_session_path())}
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.delete("/session")
+def reset_session() -> dict[str, object]:
+    return clear_session(default_session_path())
+
+
+@app.post("/session-export")
+def export_reading_session(payload: SessionExportRequest) -> dict[str, object]:
+    try:
+        return export_session(payload.format, default_session_path())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/export")

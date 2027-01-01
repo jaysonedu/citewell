@@ -39,11 +39,13 @@ from citewell.paths import (
     default_index_dir,
     default_recent_questions_path,
     default_saved_queries_path,
+    default_session_path,
     default_settings_path,
 )
 from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
 from citewell.retrieve import ingest_and_index
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
+from citewell.session import clear_session, export_session, load_session, record_session_lookup
 from citewell.settings import load_settings, save_settings
 from citewell.tags import resolve_tag_filter
 from citewell.upload import upload_document
@@ -147,6 +149,13 @@ def cmd_ask(args: argparse.Namespace) -> int:
         tag=selected_tag,
         path=args.recent,
     )
+    payload = result.to_dict()
+    payload["question"] = args.question
+    payload["mode"] = result.mode
+    payload["k"] = result.k
+    payload["max_per_doc"] = result.max_per_doc
+    payload["tag"] = selected_tag
+    record_session_lookup(payload, args.session)
     if result.abstained:
         print("Abstain")
         print(result.answer)
@@ -346,6 +355,32 @@ def cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_session(args: argparse.Namespace) -> int:
+    path = args.session
+    if args.clear:
+        clear_session(path)
+        print("cleared reading session")
+        return 0
+    if args.export:
+        exported = export_session(args.export, path)
+        if args.output:
+            args.output.write_text(exported["content"], encoding="utf-8")
+            print(f"wrote {args.output}")
+        else:
+            print(exported["content"], end="")
+        return 0
+    lookups = load_session(path)
+    if args.json:
+        print(json.dumps({"lookups": lookups}, indent=2))
+        return 0
+    if not lookups:
+        print("No lookups in this reading session.")
+        return 0
+    for item in lookups:
+        print(f"{item['id']}  {item['question']}")
+    return 0
+
+
 def cmd_recent(args: argparse.Namespace) -> int:
     path = args.recent
     if args.clear:
@@ -472,6 +507,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--corpus", type=Path, default=default_corpus_dir())
     ask.add_argument("--tag")
     ask.add_argument("--recent", type=Path, default=default_recent_questions_path())
+    ask.add_argument("--session", type=Path, default=default_session_path())
     ask.set_defaults(func=cmd_ask)
 
     ev = sub.add_parser("eval", help="Report answerable Recall@k/MRR and abstain accuracy")
@@ -499,6 +535,14 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--corpus", type=Path, default=default_corpus_dir())
     export.add_argument("--tag")
     export.set_defaults(func=cmd_export)
+
+    session = sub.add_parser("session", help="Show, export, or clear the reading session")
+    session.add_argument("--session", type=Path, default=default_session_path())
+    session.add_argument("--json", action="store_true")
+    session.add_argument("--clear", action="store_true")
+    session.add_argument("--export", choices=["markdown", "json", "text"])
+    session.add_argument("--output", type=Path)
+    session.set_defaults(func=cmd_session)
 
     recent = sub.add_parser("recent", help="List or clear recent asks")
     recent.add_argument("--recent", type=Path, default=default_recent_questions_path())
