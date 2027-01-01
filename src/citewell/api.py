@@ -52,6 +52,7 @@ from citewell.retrieve import (
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
 from citewell.session import clear_session, export_session, load_session, record_session_lookup
 from citewell.settings import load_settings, save_settings
+from citewell.source_search import DEFAULT_LIMIT, MAX_LIMIT, QUERY_MAX_LENGTH, search_source
 from citewell.tags import resolve_tag_filter
 from citewell.upload import upload_document
 
@@ -408,6 +409,26 @@ def update_document(doc_id: str, payload: ReplaceRequest) -> dict[str, object]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     reset_runtime()
     return result
+
+
+@app.get("/documents/{doc_id}/search")
+def search_document(
+    doc_id: str,
+    q: str = Query(min_length=1, max_length=QUERY_MAX_LENGTH),
+    limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+) -> dict[str, object]:
+    try:
+        document = get_document(doc_id, default_corpus_dir())
+        result = search_source(document.text, q, limit=limit)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "doc_id": document.doc_id,
+        "title": document.title,
+        **result,
+    }
 
 
 @app.get("/documents/{doc_id}")

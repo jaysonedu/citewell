@@ -108,6 +108,7 @@ textarea {
 textarea:focus,
 .holdings input:focus,
 .holdings select:focus,
+.source-search input:focus,
 .control select:focus {
   outline: 2px solid var(--oxblood);
   outline-offset: 2px;
@@ -476,6 +477,33 @@ button:disabled {
 
 .upload-form[hidden] {
   display: none;
+}
+
+.source-search {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.source-search[hidden],
+.source-search-results[hidden] {
+  display: none;
+}
+
+.source-search input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+
+.source-search-results {
+  margin: 12px 0 0;
+  padding-left: 1.2rem;
+  color: var(--ink-soft);
+  line-height: 1.6;
 }
 
 .upload-form input,
