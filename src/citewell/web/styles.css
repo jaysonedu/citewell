@@ -488,10 +488,22 @@ button:disabled {
   margin: 10px 0 0;
 }
 
+.used-sources,
 .saved,
 .bookmarks,
 .holdings {
   margin-top: 28px;
+}
+
+.used-sources ol {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--ink-soft);
+  line-height: 1.7;
+}
+
+.used-sources .holding-tags {
+  display: block;
 }
 
 .saved li,

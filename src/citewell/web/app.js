@@ -63,6 +63,8 @@ const relatedSourcesEmptyEl = document.getElementById("related-sources-empty");
 const readingOutlinePanelEl = document.getElementById("reading-outline-panel");
 const readingOutlineEl = document.getElementById("reading-outline");
 const readingOutlineEmptyEl = document.getElementById("reading-outline-empty");
+const bibliographyEl = document.getElementById("bibliography");
+const bibliographyEmptyEl = document.getElementById("bibliography-empty");
 let citationStyle = "card";
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
@@ -153,6 +155,51 @@ function renderEmptyCitations() {
   if (copyCitationsEl) {
     copyCitationsEl.hidden = true;
   }
+  renderBibliography(null);
+}
+
+function renderBibliography(payload) {
+  const bibliography = payload && payload.bibliography ? payload.bibliography : null;
+  const entries = bibliography && bibliography.entries ? bibliography.entries : [];
+  const abstained = Boolean(payload && payload.abstained);
+  if (!bibliographyEl) {
+    return;
+  }
+  if (!payload) {
+    bibliographyEl.innerHTML = "";
+    if (bibliographyEmptyEl) {
+      bibliographyEmptyEl.hidden = false;
+      bibliographyEmptyEl.textContent = "Sources cited in the current answer appear here.";
+    }
+    return;
+  }
+  if (abstained || !entries.length) {
+    bibliographyEl.innerHTML = "";
+    if (bibliographyEmptyEl) {
+      bibliographyEmptyEl.hidden = false;
+      bibliographyEmptyEl.textContent = abstained
+        ? "The reading room abstained, so no sources are listed."
+        : "No sources were cited in this answer.";
+    }
+    return;
+  }
+  if (bibliographyEmptyEl) {
+    bibliographyEmptyEl.hidden = true;
+  }
+  bibliographyEl.innerHTML = entries
+    .map(
+      (entry) => `
+        <li>
+          <button type="button" class="text-link" data-doc-id="${escapeHtml(entry.doc_id)}">
+            ${escapeHtml(entry.title || entry.doc_id)}
+          </button>
+          <span class="holding-tags">${escapeHtml(entry.doc_id)}${
+            (entry.chunk_ids || []).length ? ` · ${escapeHtml((entry.chunk_ids || []).join(", "))}` : ""
+          }</span>
+        </li>
+      `,
+    )
+    .join("");
 }
 
 function citationCopyText(citation, style = citationStyle) {
@@ -1038,6 +1085,7 @@ async function submitQuestion() {
     }
     renderAnswer(payload);
     renderCitations(payload.citations || [], Boolean(payload.abstained));
+    renderBibliography(payload);
     if (exportActionsEl) {
       exportActionsEl.hidden = false;
     }
@@ -1055,6 +1103,7 @@ async function submitQuestion() {
       <p class="empty-copy">The lookup did not complete. Check that the index is loaded, then try again.</p>
     `;
     renderEmptyCitations();
+    renderBibliography(null);
     renderEmptyInspector();
     renderEmptyReader();
     retrievalMetaEl.hidden = true;
@@ -1251,6 +1300,7 @@ function applyCitationStyle(style) {
   if (lastAnswer) {
     renderAnswer(lastAnswer);
     renderCitations(lastAnswer.citations || [], Boolean(lastAnswer.abstained));
+    renderBibliography(lastAnswer);
   }
 }
 

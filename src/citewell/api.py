@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from citewell.abstain import MIN_CONTENT_COVERAGE
 from citewell.answer import answer_question
+from citewell.bibliography import bibliography_from_answer
 from citewell.bookmarks import delete_bookmark, load_bookmarks, save_bookmark
 from citewell.catalog import build_catalog, document_payload, get_document, index_is_stale
 from citewell.catalog_export import export_catalog
@@ -714,7 +715,17 @@ def ask(payload: AskRequest) -> dict[str, object]:
         body["feedback"] = get_answer_feedback(question, default_answer_feedback_path())
     except ValueError:
         body["feedback"] = None
+    body["bibliography"] = bibliography_from_answer(body)
     return body
+
+
+@app.post("/bibliography")
+def answer_bibliography(payload: AskRequest) -> dict[str, object]:
+    answer = ask(payload)
+    bibliography = answer.get("bibliography")
+    if isinstance(bibliography, dict):
+        return bibliography
+    return bibliography_from_answer(answer)
 
 
 @app.get("/source-notes")
