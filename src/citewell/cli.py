@@ -52,6 +52,7 @@ from citewell.paths import (
     default_source_notes_path,
 )
 from citewell.recent import clear_recent_questions, load_recent_questions, record_recent_question
+from citewell.related import related_sources
 from citewell.replace import replace_document
 from citewell.retrieve import ingest_and_index
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
@@ -280,6 +281,30 @@ def cmd_catalog(args: argparse.Namespace) -> int:
             f"{item['doc_id']:<18} {item['title']}  "
             f"({item['words']} words, {chunks} chunks, tags {tags}, collection {collection_name})"
         )
+    return 0
+
+
+def cmd_related(args: argparse.Namespace) -> int:
+    embedder = _resolve(args.embedder)
+    index = load_index(args.index)
+    result = related_sources(
+        index,
+        embedder,
+        args.doc_id,
+        k=args.k,
+        mode=args.mode,
+        corpus_dir=args.corpus,
+    )
+    result["encoder"] = embedder.name
+    result["index_encoder"] = index.encoder_name
+    result["aligned"] = encoders_aligned(embedder.name, index.encoder_name)
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return 0
+    print(f"{result['title']} ({result['doc_id']})")
+    print(f"{result['count']} related sources")
+    for item in result["related"]:
+        print(f"{item['rank']}. {item['title']} ({item['doc_id']})")
     return 0
 
 
@@ -719,6 +744,15 @@ def build_parser() -> argparse.ArgumentParser:
     catalog.add_argument("--export", choices=["markdown", "json", "text"])
     catalog.add_argument("--output", type=Path)
     catalog.set_defaults(func=cmd_catalog)
+
+    related = sub.add_parser("related", help="List sources related to one open note")
+    _add_shared(related)
+    related.add_argument("doc_id")
+    related.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    related.add_argument("--k", type=int, default=5)
+    related.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
+    related.add_argument("--json", action="store_true")
+    related.set_defaults(func=cmd_related)
 
     show = sub.add_parser("show", help="Print one corpus document by id")
     show.add_argument("doc_id")

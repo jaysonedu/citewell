@@ -57,6 +57,9 @@ const sourceNoteFormEl = document.getElementById("source-note-form");
 const sourceNoteTextEl = document.getElementById("source-note-text");
 const sourceNoteSavedEl = document.getElementById("source-note-saved");
 const clearSourceNoteEl = document.getElementById("clear-source-note");
+const relatedSourcesPanelEl = document.getElementById("related-sources-panel");
+const relatedSourcesEl = document.getElementById("related-sources");
+const relatedSourcesEmptyEl = document.getElementById("related-sources-empty");
 let citationStyle = "card";
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
@@ -214,6 +217,66 @@ function renderEmptyReader() {
   }
   clearSourceSearch();
   clearSourceNoteForm();
+  clearRelatedSources();
+}
+
+function clearRelatedSources() {
+  if (relatedSourcesPanelEl) {
+    relatedSourcesPanelEl.hidden = true;
+  }
+  if (relatedSourcesEl) {
+    relatedSourcesEl.innerHTML = "";
+  }
+  if (relatedSourcesEmptyEl) {
+    relatedSourcesEmptyEl.hidden = true;
+  }
+}
+
+function renderRelatedSources(items) {
+  const related = items || [];
+  if (relatedSourcesPanelEl) {
+    relatedSourcesPanelEl.hidden = false;
+  }
+  if (relatedSourcesEl) {
+    relatedSourcesEl.innerHTML = related
+      .map(
+        (item) => `
+          <li>
+            <button type="button" class="text-link" data-doc-id="${escapeHtml(item.doc_id)}">
+              ${escapeHtml(item.title || item.doc_id)}
+            </button>
+            <span class="related-excerpt">${escapeHtml(item.excerpt || "")}</span>
+          </li>
+        `,
+      )
+      .join("");
+  }
+  if (relatedSourcesEmptyEl) {
+    relatedSourcesEmptyEl.hidden = related.length > 0;
+  }
+}
+
+async function loadRelatedSources(docId) {
+  if (!docId) {
+    clearRelatedSources();
+    return;
+  }
+  try {
+    const response = await fetch(
+      `/documents/${encodeURIComponent(docId)}/related?k=5`,
+    );
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.detail || "Could not load related sources.");
+    }
+    renderRelatedSources(payload.related || []);
+  } catch (error) {
+    renderRelatedSources([]);
+    if (relatedSourcesEmptyEl) {
+      relatedSourcesEmptyEl.hidden = false;
+      relatedSourcesEmptyEl.textContent = error.message;
+    }
+  }
 }
 
 function clearSourceNoteForm() {
@@ -659,6 +722,7 @@ async function openDocument(docId, passage = null) {
     }
     showSourceSearch();
     showSourceNote(payload.source_note);
+    await loadRelatedSources(payload.doc_id);
     if (bookmarkPassageEl) {
       bookmarkPassageEl.hidden = !(payload.highlight && payload.highlight.start != null);
     }
@@ -677,6 +741,7 @@ async function openDocument(docId, passage = null) {
     }
     clearSourceSearch();
     clearSourceNoteForm();
+    clearRelatedSources();
   }
 }
 
