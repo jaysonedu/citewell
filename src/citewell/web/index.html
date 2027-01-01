@@ -97,6 +97,12 @@
                 <option value="">All notes</option>
               </select>
             </label>
+            <label class="control">
+              <span>Collection</span>
+              <select id="ask-collection" name="collection">
+                <option value="">All collections</option>
+              </select>
+            </label>
           </div>
           <div class="actions">
             <button type="submit" id="ask-button">Look up</button>
@@ -154,6 +160,10 @@
           <select id="holdings-tag">
             <option value="">All tags</option>
           </select>
+          <label class="sr-only" for="holdings-collection">Filter holdings by collection</label>
+          <select id="holdings-collection">
+            <option value="">All collections</option>
+          </select>
           <ol id="holdings"></ol>
           <p id="holdings-empty" class="empty-copy" hidden>No holdings match that filter.</p>
           <form id="upload-form" class="upload-form">
@@ -164,7 +174,7 @@
               id="upload-text"
               name="text"
               rows="5"
-              placeholder="---&#10;id: desk-notes&#10;title: Desk notes&#10;tags: [desk]&#10;---&#10;&#10;A short note."
+              placeholder="---&#10;id: desk-notes&#10;title: Desk notes&#10;tags: [desk]&#10;collection: retrieval&#10;---&#10;&#10;A short note."
               required
             ></textarea>
             <button type="submit">Upload and reindex</button>

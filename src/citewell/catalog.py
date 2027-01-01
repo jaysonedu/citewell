@@ -8,7 +8,9 @@ from citewell.corpus import (
     corpus_fingerprint,
     document_digest,
     load_corpus,
+    normalize_collection,
     normalize_tag,
+    parse_collection,
     parse_front_matter,
     parse_tags,
 )
@@ -36,6 +38,7 @@ def catalog_entry(document: Document, *, chunk_count: int | None = None) -> dict
         "chunk_count": chunk_count,
         "excerpt": excerpt(document.text),
         "tags": list(document.tags),
+        "collection": document.collection,
     }
 
 
@@ -44,22 +47,32 @@ def build_catalog(
     index_dir: Path | None = None,
     *,
     tag: str | None = None,
+    collection: str | None = None,
 ) -> dict[str, object]:
     corpus_dir = corpus_dir or default_corpus_dir()
     index_dir = index_dir or default_index_dir()
     documents = load_corpus(corpus_dir)
     all_tags: list[str] = []
     seen_tags: set[str] = set()
+    all_collections: list[str] = []
+    seen_collections: set[str] = set()
     for document in documents:
         for item in document.tags:
             if item not in seen_tags:
                 seen_tags.add(item)
                 all_tags.append(item)
+        if document.collection and document.collection not in seen_collections:
+            seen_collections.add(document.collection)
+            all_collections.append(document.collection)
     selected = None
+    selected_collection = None
     listed = documents
     if tag is not None and str(tag).strip():
         selected = normalize_tag(tag)
-        listed = [document for document in documents if selected in document.tags]
+        listed = [document for document in listed if selected in document.tags]
+    if collection is not None and str(collection).strip():
+        selected_collection = normalize_collection(collection)
+        listed = [document for document in listed if document.collection == selected_collection]
     chunk_counts: dict[str, int] = {}
     fingerprint = corpus_fingerprint(documents)
     indexed_fingerprint: str | None = None
@@ -81,6 +94,8 @@ def build_catalog(
         "stale": stale,
         "tag": selected,
         "tags": all_tags,
+        "collection": selected_collection,
+        "collections": all_collections,
         "documents": [
             catalog_entry(doc, chunk_count=chunk_counts.get(doc.doc_id)) for doc in listed
         ],
@@ -106,6 +121,7 @@ def document_payload(document: Document) -> dict[str, object]:
         "text": document.text,
         "excerpt": excerpt(document.text),
         "tags": list(document.tags),
+        "collection": document.collection,
     }
 
 
@@ -134,6 +150,10 @@ def validate_corpus(corpus_dir: Path | None = None) -> dict[str, object]:
             issues.append(f"{path.name}: empty body")
         try:
             parse_tags(meta.get("tags"))
+        except ValueError as exc:
+            issues.append(f"{path.name}: {exc}")
+        try:
+            parse_collection(meta.get("collection"))
         except ValueError as exc:
             issues.append(f"{path.name}: {exc}")
     documents: list[Document] = []

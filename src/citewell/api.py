@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from citewell.abstain import MIN_CONTENT_COVERAGE
 from citewell.answer import answer_question
 from citewell.catalog import build_catalog, document_payload, get_document, index_is_stale
+from citewell.collections import intersect_doc_ids, resolve_collection_filter
 from citewell.corpus import load_corpus
 from citewell.embeddings import (
     HASH_ENCODER_NAME,
@@ -70,6 +71,7 @@ class AskRequest(BaseModel):
     rerank: bool = False
     max_per_doc: int = Field(default=2, ge=1, le=12)
     tag: str | None = None
+    collection: str | None = None
 
 
 class SettingsRequest(BaseModel):
@@ -255,6 +257,7 @@ def docs_index() -> dict[str, object]:
                 "title": doc.title,
                 "path": Path(doc.path).name,
                 "tags": list(doc.tags),
+                "collection": doc.collection,
             }
             for doc in documents
         ]
@@ -262,9 +265,17 @@ def docs_index() -> dict[str, object]:
 
 
 @app.get("/catalog")
-def catalog(tag: str | None = Query(default=None)) -> dict[str, object]:
+def catalog(
+    tag: str | None = Query(default=None),
+    collection: str | None = Query(default=None),
+) -> dict[str, object]:
     try:
-        return build_catalog(default_corpus_dir(), default_index_dir(), tag=tag)
+        return build_catalog(
+            default_corpus_dir(),
+            default_index_dir(),
+            tag=tag,
+            collection=collection,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -374,13 +385,18 @@ def _run_search(
     rerank: bool,
     max_per_doc: int,
     tag: str | None = None,
+    collection: str | None = None,
 ) -> dict[str, object]:
     question = question.strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question is empty")
     try:
         mode = normalize_mode(mode)
-        selected_tag, allowed_doc_ids = resolve_tag_filter(tag, default_corpus_dir())
+        selected_tag, tag_doc_ids = resolve_tag_filter(tag, default_corpus_dir())
+        selected_collection, collection_doc_ids = resolve_collection_filter(
+            collection, default_corpus_dir()
+        )
+        allowed_doc_ids = intersect_doc_ids(tag_doc_ids, collection_doc_ids)
         index, embedder = get_runtime()
         hits = search(
             index,
@@ -408,6 +424,7 @@ def _run_search(
         "rerank": rerank,
         "max_per_doc": max_per_doc,
         "tag": selected_tag,
+        "collection": selected_collection,
         "hits": [hit_debug_dict(hit) for hit in hits],
     }
 
@@ -420,8 +437,9 @@ def search_endpoint(
     rerank: bool = Query(default=False),
     max_per_doc: int = Query(default=2, ge=1, le=12),
     tag: str | None = Query(default=None),
+    collection: str | None = Query(default=None),
 ) -> dict[str, object]:
-    return _run_search(q, k, mode, rerank, max_per_doc, tag)
+    return _run_search(q, k, mode, rerank, max_per_doc, tag, collection)
 
 
 @app.post("/ask")
@@ -431,7 +449,11 @@ def ask(payload: AskRequest) -> dict[str, object]:
         raise HTTPException(status_code=400, detail="Question is empty")
     try:
         mode = normalize_mode(payload.mode)
-        selected_tag, allowed_doc_ids = resolve_tag_filter(payload.tag, default_corpus_dir())
+        selected_tag, tag_doc_ids = resolve_tag_filter(payload.tag, default_corpus_dir())
+        selected_collection, collection_doc_ids = resolve_collection_filter(
+            payload.collection, default_corpus_dir()
+        )
+        allowed_doc_ids = intersect_doc_ids(tag_doc_ids, collection_doc_ids)
         index, embedder = get_runtime()
         result = answer_question(
             index,
@@ -452,6 +474,7 @@ def ask(payload: AskRequest) -> dict[str, object]:
     body["index_encoder"] = index.encoder_name
     body["aligned"] = encoders_aligned(body["encoder"], index.encoder_name)
     body["tag"] = selected_tag
+    body["collection"] = selected_collection
     retrieval = body.get("retrieval")
     if isinstance(retrieval, dict):
         retrieval["encoder"] = body["encoder"]

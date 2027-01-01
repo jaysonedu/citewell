@@ -2,6 +2,7 @@
 id: local-rag
 title: Running a local RAG loop on CPU
 tags: [serving]
+collection: serving
 ---
 
 A local RAG loop has four commands: ingest the corpus, ask a question, evaluate retrieval, and serve the API with the reading-room UI. All four run on CPU. The default extractive answerer needs no generator weights. MiniLM is the default dense encoder when `sentence-transformers` is installed; otherwise the hashing embedder keeps the loop usable, with a clear warning.
