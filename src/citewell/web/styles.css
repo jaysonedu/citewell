@@ -405,6 +405,12 @@ button:disabled {
   color: var(--ink-soft);
 }
 
+.reader-text mark {
+  background: #f0d48a;
+  color: var(--ink);
+  padding: 0 2px;
+}
+
 .source-list,
 .history ol {
   margin: 0 0 16px;

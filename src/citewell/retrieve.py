@@ -275,6 +275,8 @@ def hit_debug_dict(hit: Hit) -> dict[str, object]:
         "rank": hit.rank,
         "source": hit.source,
         "text": hit.chunk.text,
+        "start": hit.chunk.start,
+        "end": hit.chunk.end,
         "bm25_rank": hit.bm25_rank,
         "bm25_score": hit.bm25_score,
         "dense_rank": hit.dense_rank,

@@ -186,7 +186,7 @@ function renderPassages(citations) {
           </blockquote>
           <figcaption>
             Passage ${index + 1} ·
-            <button type="button" class="text-link" data-doc-id="${escapeHtml(citation.doc_id)}">
+            <button type="button" class="text-link" data-doc-id="${escapeHtml(citation.doc_id)}" data-start="${escapeHtml(String(citation.start ?? ""))}" data-end="${escapeHtml(String(citation.end ?? ""))}" data-snippet="${escapeHtml(citation.snippet || "")}">
               ${escapeHtml(citation.title)}
             </button>
             <span>${escapeHtml(citation.doc_id)}</span>
@@ -266,7 +266,7 @@ function renderCitations(citations, abstained = false) {
         <article class="card">
           <p class="card-meta">Card ${index + 1} · ${escapeHtml(citation.doc_id)}</p>
           <h3>
-            <button type="button" class="text-link" data-doc-id="${escapeHtml(citation.doc_id)}">
+            <button type="button" class="text-link" data-doc-id="${escapeHtml(citation.doc_id)}" data-start="${escapeHtml(String(citation.start ?? ""))}" data-end="${escapeHtml(String(citation.end ?? ""))}" data-snippet="${escapeHtml(citation.snippet || "")}">
               ${escapeHtml(citation.title)}
             </button>
           </h3>
@@ -290,7 +290,7 @@ function renderInspector(hits) {
         <tr>
           <td>${escapeHtml(String(hit.rank || ""))}</td>
           <td>
-            <button type="button" class="text-link" data-doc-id="${escapeHtml(hit.doc_id)}">
+            <button type="button" class="text-link" data-doc-id="${escapeHtml(hit.doc_id)}" data-start="${escapeHtml(String(hit.start ?? ""))}" data-end="${escapeHtml(String(hit.end ?? ""))}" data-snippet="${escapeHtml(hit.text || "")}">
               ${escapeHtml(hit.title || hit.doc_id)}
             </button>
           </td>
@@ -408,14 +408,40 @@ async function loadRecentQuestions() {
   }
 }
 
-async function openDocument(docId) {
+function renderReaderText(text, highlight) {
+  const start = highlight && typeof highlight.start === "number" ? highlight.start : null;
+  const end = highlight && typeof highlight.end === "number" ? highlight.end : null;
+  if (start === null || end === null || start < 0 || end <= start || end > text.length) {
+    return `<p class="reader-text">${escapeHtml(text)}</p>`;
+  }
+  return (
+    `<p class="reader-text">${escapeHtml(text.slice(0, start))}` +
+    `<mark id="supporting-passage">${escapeHtml(text.slice(start, end))}</mark>` +
+    `${escapeHtml(text.slice(end))}</p>`
+  );
+}
+
+async function openDocument(docId, passage = null) {
   if (!docId) {
     return;
   }
   readerEl.classList.remove("empty");
   readerEl.innerHTML = `<p class="empty-copy">Opening ${escapeHtml(docId)}…</p>`;
   try {
-    const response = await fetch(`/documents/${encodeURIComponent(docId)}`);
+    const params = new URLSearchParams();
+    if (passage && passage.snippet) {
+      params.set("snippet", passage.snippet);
+    }
+    if (passage && passage.start !== "" && passage.start != null) {
+      params.set("start", String(passage.start));
+    }
+    if (passage && passage.end !== "" && passage.end != null) {
+      params.set("end", String(passage.end));
+    }
+    const query = params.toString();
+    const response = await fetch(
+      `/documents/${encodeURIComponent(docId)}${query ? `?${query}` : ""}`,
+    );
     const payload = await response.json();
     if (!response.ok) {
       throw new Error(payload.detail || "Could not open that note.");
@@ -423,11 +449,26 @@ async function openDocument(docId) {
     readerEl.innerHTML = `
       <p class="card-meta">${escapeHtml(payload.doc_id)} · ${escapeHtml(String(payload.words))} words</p>
       <h3>${escapeHtml(payload.title)}</h3>
-      <p class="reader-text">${escapeHtml(payload.text)}</p>
+      ${renderReaderText(payload.text || "", payload.highlight)}
     `;
+    const mark = document.getElementById("supporting-passage");
+    if (mark) {
+      mark.scrollIntoView({ block: "center" });
+    }
   } catch (error) {
     readerEl.innerHTML = `<p class="empty-copy">${escapeHtml(error.message)}</p>`;
   }
+}
+
+function passageFromCitation(citation) {
+  if (!citation) {
+    return null;
+  }
+  return {
+    snippet: citation.snippet || citation.text || "",
+    start: citation.start,
+    end: citation.end,
+  };
 }
 
 async function loadHoldings() {
@@ -514,7 +555,7 @@ async function submitQuestion() {
     await loadRecentQuestions();
     loadHealth();
     if (!payload.abstained && payload.citations && payload.citations[0]) {
-      openDocument(payload.citations[0].doc_id);
+      openDocument(payload.citations[0].doc_id, passageFromCitation(payload.citations[0]));
     }
   } catch (error) {
     setStatus(error.message, true);
@@ -730,7 +771,11 @@ chipsEl.addEventListener("click", (event) => {
 document.body.addEventListener("click", (event) => {
   const link = event.target.closest("[data-doc-id]");
   if (link) {
-    openDocument(link.dataset.docId);
+    openDocument(link.dataset.docId, {
+      snippet: link.dataset.snippet || "",
+      start: link.dataset.start,
+      end: link.dataset.end,
+    });
     return;
   }
   const deleteSaved = event.target.closest("[data-delete-saved]");
