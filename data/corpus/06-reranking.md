@@ -2,6 +2,7 @@
 id: reranking
 title: Optional cross-encoder reranking
 tags: [ranking]
+collection: ranking
 ---
 
 A bi-encoder scores a query and a chunk independently, which is fast enough to search the whole corpus. A cross-encoder reads the query and the chunk together and produces a single relevance score. That joint pass is slower, so it is used only on a short candidate list after hybrid retrieval.

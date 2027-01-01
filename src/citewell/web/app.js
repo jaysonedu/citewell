@@ -37,8 +37,11 @@ const settingsMaxPerDocEl = document.getElementById("settings-max-per-doc");
 const settingsRerankEl = document.getElementById("settings-rerank");
 const askTagEl = document.getElementById("ask-tag");
 const holdingsTagEl = document.getElementById("holdings-tag");
+const askCollectionEl = document.getElementById("ask-collection");
+const holdingsCollectionEl = document.getElementById("holdings-collection");
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
+let catalogCollections = [];
 
 const LOOKUP_HINT = "Enter looks up · Shift+Enter adds a line · BM25, dense, or hybrid";
 let holdings = [];
@@ -334,19 +337,20 @@ function currentQuery() {
     rerank: Boolean(rerankEl && rerankEl.checked),
     max_per_doc: Number(readingSettings.max_per_doc || 2),
     tag: askTagEl && askTagEl.value ? askTagEl.value : null,
+    collection: askCollectionEl && askCollectionEl.value ? askCollectionEl.value : null,
   };
 }
 
-function fillTagSelect(selectEl, emptyLabel) {
+function fillNamedSelect(selectEl, emptyLabel, values) {
   if (!selectEl) {
     return;
   }
   const current = selectEl.value;
   selectEl.innerHTML = `<option value="">${escapeHtml(emptyLabel)}</option>`
-    + catalogTags
-      .map((tag) => `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`)
+    + values
+      .map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`)
       .join("");
-  if (catalogTags.includes(current)) {
+  if (values.includes(current)) {
     selectEl.value = current;
   }
 }
@@ -354,12 +358,14 @@ function fillTagSelect(selectEl, emptyLabel) {
 function renderHoldings() {
   const needle = holdingsFilterEl.value.trim().toLowerCase();
   const tag = holdingsTagEl ? holdingsTagEl.value : "";
+  const collection = holdingsCollectionEl ? holdingsCollectionEl.value : "";
   const visible = holdings.filter((doc) => {
     const tags = (doc.tags || []).join(" ");
-    const haystack = `${doc.title} ${doc.doc_id} ${tags}`.toLowerCase();
+    const haystack = `${doc.title} ${doc.doc_id} ${tags} ${doc.collection || ""}`.toLowerCase();
     const matchesText = !needle || haystack.includes(needle);
     const matchesTag = !tag || (doc.tags || []).includes(tag);
-    return matchesText && matchesTag;
+    const matchesCollection = !collection || doc.collection === collection;
+    return matchesText && matchesTag && matchesCollection;
   });
   holdingsEl.innerHTML = visible
     .map(
@@ -368,7 +374,9 @@ function renderHoldings() {
           <button type="button" class="text-link" data-doc-id="${escapeHtml(doc.doc_id)}">
             ${escapeHtml(doc.title)}
           </button>
-          <span class="holding-tags">${escapeHtml((doc.tags || []).join(" · ") || "untagged")}</span>
+          <span class="holding-tags">${escapeHtml((doc.tags || []).join(" · ") || "untagged")}${
+            doc.collection ? ` · ${escapeHtml(doc.collection)}` : ""
+          }</span>
         </li>
       `
     )
@@ -448,7 +456,9 @@ async function openDocument(docId, passage = null) {
       throw new Error(payload.detail || "Could not open that note.");
     }
     readerEl.innerHTML = `
-      <p class="card-meta">${escapeHtml(payload.doc_id)} · ${escapeHtml(String(payload.words))} words</p>
+      <p class="card-meta">${escapeHtml(payload.doc_id)} · ${escapeHtml(String(payload.words))} words${
+        payload.collection ? ` · ${escapeHtml(payload.collection)}` : ""
+      }</p>
       <h3>${escapeHtml(payload.title)}</h3>
       ${renderReaderText(payload.text || "", payload.highlight)}
     `;
@@ -481,8 +491,11 @@ async function loadHoldings() {
     const payload = await response.json();
     holdings = payload.documents || [];
     catalogTags = payload.tags || [];
-    fillTagSelect(askTagEl, "All notes");
-    fillTagSelect(holdingsTagEl, "All tags");
+    catalogCollections = payload.collections || [];
+    fillNamedSelect(askTagEl, "All notes", catalogTags);
+    fillNamedSelect(holdingsTagEl, "All tags", catalogTags);
+    fillNamedSelect(askCollectionEl, "All collections", catalogCollections);
+    fillNamedSelect(holdingsCollectionEl, "All collections", catalogCollections);
     renderHoldings();
   } catch (error) {
     holdingsEl.innerHTML = `<li>${escapeHtml(error.message)}</li>`;
@@ -785,6 +798,9 @@ holdingsFilterEl.addEventListener("input", renderHoldings);
 if (holdingsTagEl) {
   holdingsTagEl.addEventListener("change", renderHoldings);
 }
+if (holdingsCollectionEl) {
+  holdingsCollectionEl.addEventListener("change", renderHoldings);
+}
 
 chipsEl.addEventListener("click", (event) => {
   const chip = event.target.closest(".chip");
@@ -855,6 +871,9 @@ document.body.addEventListener("click", (event) => {
   }
   if (askTagEl) {
     askTagEl.value = item.tag || "";
+  }
+  if (askCollectionEl) {
+    askCollectionEl.value = item.collection || "";
   }
   form.requestSubmit();
 });

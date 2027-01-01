@@ -16,6 +16,7 @@ from citewell.catalog import (
     validate_corpus,
 )
 from citewell.citations import format_citations
+from citewell.collections import intersect_doc_ids, resolve_collection_filter
 from citewell.embeddings import (
     HASH_ENCODER_NAME,
     encoders_aligned,
@@ -128,7 +129,11 @@ def format_retrieval_debug(
 def cmd_ask(args: argparse.Namespace) -> int:
     embedder = _resolve(args.embedder)
     index = load_index(args.index)
-    selected_tag, allowed_doc_ids = resolve_tag_filter(args.tag, args.corpus)
+    selected_tag, tag_doc_ids = resolve_tag_filter(args.tag, args.corpus)
+    selected_collection, collection_doc_ids = resolve_collection_filter(
+        args.collection, args.corpus
+    )
+    allowed_doc_ids = intersect_doc_ids(tag_doc_ids, collection_doc_ids)
     result = answer_question(
         index,
         args.question,
@@ -141,6 +146,8 @@ def cmd_ask(args: argparse.Namespace) -> int:
     )
     if selected_tag:
         print(f"tag: {selected_tag}")
+    if selected_collection:
+        print(f"collection: {selected_collection}")
     record_recent_question(
         args.question,
         mode=args.mode,
@@ -155,6 +162,7 @@ def cmd_ask(args: argparse.Namespace) -> int:
     payload["k"] = result.k
     payload["max_per_doc"] = result.max_per_doc
     payload["tag"] = selected_tag
+    payload["collection"] = selected_collection
     record_session_lookup(payload, args.session)
     if result.abstained:
         print("Abstain")
@@ -222,22 +230,31 @@ def cmd_eval(args: argparse.Namespace) -> int:
 
 
 def cmd_catalog(args: argparse.Namespace) -> int:
-    catalog = build_catalog(args.corpus, args.index, tag=args.tag)
+    catalog = build_catalog(
+        args.corpus,
+        args.index,
+        tag=args.tag,
+        collection=args.collection,
+    )
     if args.json:
         print(json.dumps(catalog, indent=2))
         return 0
     stale = "stale" if catalog["stale"] else "current"
     tag_note = f" · tag {catalog['tag']}" if catalog.get("tag") else ""
+    collection_note = (
+        f" · collection {catalog['collection']}" if catalog.get("collection") else ""
+    )
     print(
         f"{catalog['document_count']} documents · fingerprint {catalog['corpus_fingerprint'][:12]} "
-        f"· index {stale}{tag_note}"
+        f"· index {stale}{tag_note}{collection_note}"
     )
     for item in catalog["documents"]:
         chunks = item["chunk_count"] if item["chunk_count"] is not None else "?"
         tags = ",".join(item.get("tags") or []) or "-"
+        collection_name = item.get("collection") or "-"
         print(
             f"{item['doc_id']:<18} {item['title']}  "
-            f"({item['words']} words, {chunks} chunks, tags {tags})"
+            f"({item['words']} words, {chunks} chunks, tags {tags}, collection {collection_name})"
         )
     return 0
 
@@ -250,7 +267,11 @@ def cmd_show(args: argparse.Namespace) -> int:
         return 0
     print(f"{payload['title']} ({payload['doc_id']})")
     tags = ",".join(payload.get("tags") or []) or "-"
-    print(f"{payload['path']} · {payload['words']} words · {payload['sha256'][:12]} · tags {tags}")
+    collection_name = payload.get("collection") or "-"
+    print(
+        f"{payload['path']} · {payload['words']} words · {payload['sha256'][:12]} · "
+        f"tags {tags} · collection {collection_name}"
+    )
     print()
     print(payload["text"])
     return 0
@@ -333,7 +354,11 @@ def cmd_upload(args: argparse.Namespace) -> int:
 def cmd_export(args: argparse.Namespace) -> int:
     embedder = _resolve(args.embedder)
     index = load_index(args.index)
-    _selected_tag, allowed_doc_ids = resolve_tag_filter(args.tag, args.corpus)
+    _selected_tag, tag_doc_ids = resolve_tag_filter(args.tag, args.corpus)
+    _selected_collection, collection_doc_ids = resolve_collection_filter(
+        args.collection, args.corpus
+    )
+    allowed_doc_ids = intersect_doc_ids(tag_doc_ids, collection_doc_ids)
     result = answer_question(
         index,
         args.question,
@@ -483,6 +508,7 @@ def build_parser() -> argparse.ArgumentParser:
     catalog.add_argument("--corpus", type=Path, default=default_corpus_dir())
     catalog.add_argument("--index", type=Path, default=default_index_dir())
     catalog.add_argument("--tag")
+    catalog.add_argument("--collection")
     catalog.add_argument("--json", action="store_true")
     catalog.set_defaults(func=cmd_catalog)
 
@@ -506,6 +532,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--max-per-doc", type=int, default=2)
     ask.add_argument("--corpus", type=Path, default=default_corpus_dir())
     ask.add_argument("--tag")
+    ask.add_argument("--collection")
     ask.add_argument("--recent", type=Path, default=default_recent_questions_path())
     ask.add_argument("--session", type=Path, default=default_session_path())
     ask.set_defaults(func=cmd_ask)
@@ -534,6 +561,7 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--max-per-doc", type=int, default=2)
     export.add_argument("--corpus", type=Path, default=default_corpus_dir())
     export.add_argument("--tag")
+    export.add_argument("--collection")
     export.set_defaults(func=cmd_export)
 
     session = sub.add_parser("session", help="Show, export, or clear the reading session")

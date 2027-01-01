@@ -2,6 +2,7 @@
 id: query-handling
 title: Handling questions at query time
 tags: [retrieval, query]
+collection: retrieval
 ---
 
 At query time the question is tokenized for BM25 and embedded for dense search with the same encoder that built the index. Empty questions are rejected. Very short questions still run, but they often retrieve generic chunks, so the answer path should keep citations even when confidence is low.

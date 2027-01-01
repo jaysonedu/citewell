@@ -4,7 +4,7 @@ citewell is a small hybrid RAG system: ingest a local corpus, retrieve with BM25
 
 ## Chunking and metadata
 
-Each markdown note carries YAML front matter with a stable `id` and a human `title`. The loader strips that header and windows the body by whitespace tokens. Window `size` and `overlap` are configurable. Overlap repeats trailing tokens so a sentence that sits on a boundary still appears intact in at least one chunk.
+Each markdown note carries YAML front matter with a stable `id`, a human `title`, optional tags, and an optional named `collection`. The loader strips that header and windows the body by whitespace tokens. Collection filters restrict catalog listings and retrieval to the matching document ids after scoring. They do not rebuild vectors, and the query encoder stays aligned with the persisted index. Window `size` and `overlap` are configurable. Overlap repeats trailing tokens so a sentence that sits on a boundary still appears intact in at least one chunk.
 
 Every chunk stores `doc_id`, `title`, ordinal, and character `start`/`end` offsets in the original body. Chunk ids are `doc_id::ordinal`. When a window would end mid-sentence, the chunker may extend a short distance to the next sentence boundary so citations can quote a complete sentence. Ingest writes `chunks.jsonl` and a manifest so later stages never re-parse the corpus unless the operator rebuilds.
 

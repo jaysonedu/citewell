@@ -2,6 +2,7 @@
 id: indexing
 title: Building a local chunk index
 tags: [indexing]
+collection: indexing
 ---
 
 Ingest is the offline step that turns markdown notes into a searchable index. The loader reads every `.md` file in the corpus directory, parses YAML front matter for `id` and `title`, and keeps the remaining body as document text. Files without an id fall back to the filename stem. The chunker then writes a chunk table with text and source spans.

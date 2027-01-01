@@ -2,6 +2,7 @@
 id: hybrid-fusion
 title: Hybrid fusion of BM25 and dense ranks
 tags: [retrieval, ranking]
+collection: ranking
 ---
 
 Hybrid retrieval runs BM25 and dense search independently, then fuses the two ranked lists. citewell uses Reciprocal Rank Fusion. For a chunk `c`, the fused score is the sum of `1 / (k + rank_i(c))` over each retriever `i` that returned `c`. The constant `k` is 60 by default. A chunk that ranks well on both lists rises. A chunk that only one retriever found can still appear if that retriever ranked it near the top.

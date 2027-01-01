@@ -13,6 +13,7 @@ class Document(BaseModel):
     path: str
     text: str
     tags: list[str] = Field(default_factory=list)
+    collection: str = ""
 
 
 class Chunk(BaseModel):

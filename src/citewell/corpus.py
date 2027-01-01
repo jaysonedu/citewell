@@ -45,6 +45,26 @@ def normalize_tag(value: object) -> str:
     return tag
 
 
+def normalize_collection(value: object) -> str:
+    name = str(value or "").strip().lower()
+    if not name:
+        raise ValueError("Collection is empty")
+    if any(char.isspace() for char in name) or len(name) > 32:
+        raise ValueError(f"Invalid collection: {value}")
+    return name
+
+
+def parse_collection(raw: object) -> str:
+    """Normalize an optional front-matter collection name."""
+    if raw is None or raw == "":
+        return ""
+    if isinstance(raw, list):
+        if len(raw) != 1:
+            raise ValueError("Front matter collection must be a single name")
+        raw = raw[0]
+    return normalize_collection(raw)
+
+
 def parse_tags(raw: object) -> list[str]:
     """Normalize front-matter tags to a unique lowercase list."""
     if raw is None or raw == "":
@@ -78,7 +98,18 @@ def load_document(path: Path) -> Document:
         tags = parse_tags(meta.get("tags"))
     except ValueError as exc:
         raise ValueError(f"Document {path} has invalid tags: {exc}") from exc
-    return Document(doc_id=doc_id, title=title, path=str(path), text=body, tags=tags)
+    try:
+        collection = parse_collection(meta.get("collection"))
+    except ValueError as exc:
+        raise ValueError(f"Document {path} has an invalid collection: {exc}") from exc
+    return Document(
+        doc_id=doc_id,
+        title=title,
+        path=str(path),
+        text=body,
+        tags=tags,
+        collection=collection,
+    )
 
 
 def document_digest(document: Document) -> str:
