@@ -149,6 +149,20 @@
           <div id="reader" class="reader-body empty">
             <p class="empty-copy">Choose a holding or a citation to open the source note.</p>
           </div>
+          <form id="source-search-form" class="source-search" hidden>
+            <label for="source-search">Search this note</label>
+            <input
+              id="source-search"
+              name="q"
+              type="search"
+              maxlength="200"
+              placeholder="overlap"
+              autocomplete="off"
+            />
+            <button type="submit">Find passages</button>
+          </form>
+          <ol id="source-search-results" class="source-search-results" hidden></ol>
+          <p id="source-search-empty" class="empty-copy" hidden>No passages in this note match that search.</p>
           <form id="replace-form" class="upload-form" hidden>
             <label for="replace-text">Replace this note</label>
             <textarea id="replace-text" name="text" rows="6" required></textarea>

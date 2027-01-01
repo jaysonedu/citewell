@@ -45,6 +45,10 @@ const holdingsTagEl = document.getElementById("holdings-tag");
 const askCollectionEl = document.getElementById("ask-collection");
 const holdingsCollectionEl = document.getElementById("holdings-collection");
 const exportCatalogEl = document.getElementById("export-catalog");
+const sourceSearchFormEl = document.getElementById("source-search-form");
+const sourceSearchEl = document.getElementById("source-search");
+const sourceSearchResultsEl = document.getElementById("source-search-results");
+const sourceSearchEmptyEl = document.getElementById("source-search-empty");
 let readingSettings = { k: 4, mode: "hybrid", max_per_doc: 2, rerank: false };
 let catalogTags = [];
 let catalogCollections = [];
@@ -186,6 +190,29 @@ function renderEmptyReader() {
   openNote = null;
   if (replaceFormEl) {
     replaceFormEl.hidden = true;
+  }
+  clearSourceSearch();
+}
+
+function clearSourceSearch() {
+  if (sourceSearchFormEl) {
+    sourceSearchFormEl.hidden = true;
+  }
+  if (sourceSearchEl) {
+    sourceSearchEl.value = "";
+  }
+  if (sourceSearchResultsEl) {
+    sourceSearchResultsEl.hidden = true;
+    sourceSearchResultsEl.innerHTML = "";
+  }
+  if (sourceSearchEmptyEl) {
+    sourceSearchEmptyEl.hidden = true;
+  }
+}
+
+function showSourceSearch() {
+  if (sourceSearchFormEl) {
+    sourceSearchFormEl.hidden = false;
   }
 }
 
@@ -530,11 +557,25 @@ async function openDocument(docId, passage = null) {
       <h3>${escapeHtml(payload.title)}</h3>
       ${renderReaderText(payload.text || "", payload.highlight)}
     `;
+    const previousId = openNote && openNote.doc_id;
     openNote = payload;
     if (replaceFormEl && replaceTextEl) {
       replaceFormEl.hidden = false;
       replaceTextEl.value = noteMarkdown(payload);
     }
+    if (previousId && previousId !== payload.doc_id) {
+      if (sourceSearchResultsEl) {
+        sourceSearchResultsEl.hidden = true;
+        sourceSearchResultsEl.innerHTML = "";
+      }
+      if (sourceSearchEmptyEl) {
+        sourceSearchEmptyEl.hidden = true;
+      }
+      if (sourceSearchEl) {
+        sourceSearchEl.value = "";
+      }
+    }
+    showSourceSearch();
     const mark = document.getElementById("supporting-passage");
     if (mark) {
       mark.scrollIntoView({ block: "center" });
@@ -545,7 +586,59 @@ async function openDocument(docId, passage = null) {
     if (replaceFormEl) {
       replaceFormEl.hidden = true;
     }
+    clearSourceSearch();
   }
+}
+
+async function searchOpenNote(query) {
+  if (!openNote || !openNote.doc_id) {
+    setStatus("Open a note before searching it.", true);
+    return;
+  }
+  const cleaned = String(query || "").trim();
+  if (!cleaned) {
+    setStatus("Write a search before looking inside this note.", true);
+    return;
+  }
+  const response = await fetch(
+    `/documents/${encodeURIComponent(openNote.doc_id)}/search?q=${encodeURIComponent(cleaned)}`,
+  );
+  const payload = await response.json();
+  if (!response.ok) {
+    const detail = payload.detail || "Could not search that note.";
+    setStatus(typeof detail === "string" ? detail : "Could not search that note.", true);
+    return;
+  }
+  const matches = payload.matches || [];
+  if (sourceSearchResultsEl) {
+    sourceSearchResultsEl.hidden = matches.length === 0;
+    sourceSearchResultsEl.innerHTML = matches
+      .map(
+        (match) => `
+          <li>
+            <button
+              type="button"
+              class="text-link"
+              data-doc-id="${escapeHtml(openNote.doc_id)}"
+              data-start="${escapeHtml(String(match.start ?? ""))}"
+              data-end="${escapeHtml(String(match.end ?? ""))}"
+              data-snippet="${escapeHtml(match.text || "")}"
+            >
+              ${escapeHtml(match.snippet || match.text || "")}
+            </button>
+          </li>
+        `,
+      )
+      .join("");
+  }
+  if (sourceSearchEmptyEl) {
+    sourceSearchEmptyEl.hidden = matches.length > 0;
+  }
+  setStatus(
+    matches.length
+      ? `${matches.length} matching passage${matches.length === 1 ? "" : "s"} in this note.`
+      : "No passages in this note match that search.",
+  );
 }
 
 function passageFromCitation(citation) {
@@ -879,6 +972,13 @@ settingsFormEl.addEventListener("submit", async (event) => {
   applySettings(payload);
   setStatus("Settings saved.");
 });
+
+if (sourceSearchFormEl) {
+  sourceSearchFormEl.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await searchOpenNote(sourceSearchEl ? sourceSearchEl.value : "");
+  });
+}
 
 if (replaceFormEl) {
   replaceFormEl.addEventListener("submit", async (event) => {

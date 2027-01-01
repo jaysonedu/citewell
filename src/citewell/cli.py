@@ -50,6 +50,7 @@ from citewell.retrieve import ingest_and_index
 from citewell.saved import delete_saved_query, load_saved_queries, save_query
 from citewell.session import clear_session, export_session, load_session, record_session_lookup
 from citewell.settings import load_settings, save_settings
+from citewell.source_search import search_source
 from citewell.tags import resolve_tag_filter
 from citewell.upload import upload_document
 
@@ -272,6 +273,18 @@ def cmd_catalog(args: argparse.Namespace) -> int:
 def cmd_show(args: argparse.Namespace) -> int:
     document = get_document(args.doc_id, args.corpus)
     payload = document_payload(document)
+    if args.search:
+        result = search_source(document.text, args.search)
+        result["doc_id"] = document.doc_id
+        result["title"] = document.title
+        if args.json:
+            print(json.dumps(result, indent=2))
+            return 0
+        print(f"{payload['title']} ({payload['doc_id']})")
+        print(f"{result['count']} matching passages for {result['query']}")
+        for match in result["matches"]:
+            print(f"{match['index']}. {match['start']}-{match['end']}  {match['snippet']}")
+        return 0
     if args.json:
         print(json.dumps(payload, indent=2))
         return 0
@@ -582,6 +595,7 @@ def build_parser() -> argparse.ArgumentParser:
     show = sub.add_parser("show", help="Print one corpus document by id")
     show.add_argument("doc_id")
     show.add_argument("--corpus", type=Path, default=default_corpus_dir())
+    show.add_argument("--search", help="Find matching passages inside this note")
     show.add_argument("--json", action="store_true")
     show.set_defaults(func=cmd_show)
 
