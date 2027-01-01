@@ -141,6 +141,10 @@ These numbers come from a real run of the expanded eval split. They are a smoke 
 | `DELETE` | `/session` | Clear the current reading session |
 | `POST` | `/session-export` | `{ "format": "markdown" }` → downloadable export of the reading session |
 | `GET` | `/search` | `q`, `k`, `mode`, `max_per_doc`, optional `tag` and `collection` → retrieval hits with BM25, dense, and RRF scores |
+| `GET` | `/source-notes` | List personal notes saved on source documents |
+| `GET` | `/source-notes/{doc_id}` | Personal note on one source, or null when none is saved |
+| `PUT` | `/source-notes` | `{ "doc_id": "chunking", "text": "..." }` → keep a personal note on that source |
+| `DELETE` | `/source-notes/{doc_id}` | Clear the personal note on one source |
 | `GET` | `/answer-feedback` | Saved helpful or not-helpful marks. Optional `question` returns one mark |
 | `PUT` | `/answer-feedback` | `{ "question": "...", "helpful": true }` → mark an answer and keep that mark when the question is reopened |
 | `GET` | `/recent-questions` | Short history of recent asks, separate from saved queries |
@@ -177,6 +181,7 @@ Controls:
 - copy one citation card, or copy every citation on the current answer
 - citation style for answers and copied citations, kept for the reading session
 - mark an answer helpful or not, and show that mark when the question is reopened
+- save a personal note on an open source and show it when that source is reopened
 - markdown and JSON export of the current answer and its citations
 - session export of every lookup in the current reading session
 - catalog export of holdings with titles, tags, collections, and SHA-256 hashes
@@ -224,7 +229,7 @@ citewell/
   docker-compose.yml
 ```
 
-Corpus commands: `catalog` lists notes with hashes, chunk counts, tags, and collections, `catalog --tag retrieval` keeps notes with that tag, `catalog --collection retrieval` keeps notes on that named shelf, `show DOC_ID` prints one note, and `show DOC_ID --search QUERY` lists matching passages inside that note, and `validate` checks front matter, ids, tags, collections, and bodies. `ask --tag retrieval` searches only notes that carry the tag. `ask --collection retrieval` searches only notes in that collection. Collection filters restrict retrieval after scoring and do not rebuild vectors. `status` reports whether the index is stale and whether the query encoder matches the persisted index. `recent` lists the short ask history in `.citewell/recent-questions.json`, and `recent --clear` empties it. `saved list`, `saved add`, and `saved remove` keep named queries in `.citewell/saved-queries.json`. `bookmarks list`, `bookmarks add`, and `bookmarks remove` keep cited passages in `.citewell/bookmarks.json`. `copy` prints one citation or the current answer's citations for the clipboard. `citation-style` shows or sets the session style used by answers and copied citations. `feedback` marks an answer helpful or not helpful and lists those marks. `export` writes the answer and citations as markdown, JSON, or plain text. `session --export markdown` writes every lookup recorded in the current reading session. `catalog --export markdown` writes the catalog with titles, tags, collections, and hashes. `upload PATH` adds a note and rebuilds the index. `replace DOC_ID PATH` rewrites an existing note, keeps its id, and rebuilds the index with the active query encoder. `settings` shows or updates the reading-room defaults in `.citewell/settings.json`.
+Corpus commands: `catalog` lists notes with hashes, chunk counts, tags, and collections, `catalog --tag retrieval` keeps notes with that tag, `catalog --collection retrieval` keeps notes on that named shelf, `show DOC_ID` prints one note, and `show DOC_ID --search QUERY` lists matching passages inside that note, and `validate` checks front matter, ids, tags, collections, and bodies. `ask --tag retrieval` searches only notes that carry the tag. `ask --collection retrieval` searches only notes in that collection. Collection filters restrict retrieval after scoring and do not rebuild vectors. `status` reports whether the index is stale and whether the query encoder matches the persisted index. `recent` lists the short ask history in `.citewell/recent-questions.json`, and `recent --clear` empties it. `saved list`, `saved add`, and `saved remove` keep named queries in `.citewell/saved-queries.json`. `bookmarks list`, `bookmarks add`, and `bookmarks remove` keep cited passages in `.citewell/bookmarks.json`. `copy` prints one citation or the current answer's citations for the clipboard. `citation-style` shows or sets the session style used by answers and copied citations. `feedback` marks an answer helpful or not helpful and lists those marks. `notes list`, `notes show`, `notes save`, and `notes clear` keep a personal note on a source in `.citewell/source-notes.json`. `export` writes the answer and citations as markdown, JSON, or plain text. `session --export markdown` writes every lookup recorded in the current reading session. `catalog --export markdown` writes the catalog with titles, tags, collections, and hashes. `upload PATH` adds a note and rebuilds the index. `replace DOC_ID PATH` rewrites an existing note, keeps its id, and rebuilds the index with the active query encoder. `settings` shows or updates the reading-room defaults in `.citewell/settings.json`.
 
 ## License
 
