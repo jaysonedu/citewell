@@ -320,6 +320,55 @@ def build_eval_report(
     }
 
 
+def evaluate_cutoff(
+    index: HybridIndex,
+    embedder: Embedder,
+    questions: list[EvalQuestion],
+    *,
+    cutoff: float,
+    k: int = 5,
+    rerank: bool = False,
+) -> dict[str, float]:
+    """Compare citation quality with and without a relevance cutoff."""
+    scored = answerable_questions(questions)
+    if not scored:
+        raise ValueError("Cutoff evaluation needs answerable questions")
+    hits = precision = kept = dropped = 0.0
+    for item in scored:
+        gold = set(item.gold_doc_ids)
+        result = answer_question(
+            index, item.question, embedder, k=k, rerank=rerank, cutoff=cutoff
+        )
+        cited = [citation.doc_id for citation in result.citations]
+        hits += citation_hit(cited, gold)
+        if cited:
+            precision += sum(1 for doc_id in cited if doc_id in gold) / len(cited)
+        kept += len(cited)
+        dropped += len(result.dropped)
+    n = len(scored)
+    return {
+        "cutoff": cutoff,
+        "k": k,
+        "n": n,
+        "citation_hit_rate": hits / n,
+        "citation_precision": precision / n,
+        "mean_citations": kept / n,
+        "mean_dropped": dropped / n,
+    }
+
+
+def format_cutoff_table(rows: list[dict[str, float]]) -> str:
+    header = f"{'cutoff':<8} {'k':>3} {'cite':>7} {'prec':>7} {'cited':>7} {'dropped':>8}"
+    lines = ["Relevance cutoff", header, "-" * len(header)]
+    for row in rows:
+        lines.append(
+            f"{row['cutoff']:<8.2f} {row['k']:3d} {row['citation_hit_rate']:7.3f} "
+            f"{row['citation_precision']:7.3f} {row['mean_citations']:7.2f} "
+            f"{row['mean_dropped']:8.2f}"
+        )
+    return "\n".join(lines)
+
+
 def write_eval_report(report: dict[str, object], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

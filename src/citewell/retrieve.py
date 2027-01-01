@@ -282,6 +282,7 @@ def hit_debug_dict(hit: Hit) -> dict[str, object]:
         "dense_rank": hit.dense_rank,
         "dense_score": hit.dense_score,
         "rrf_score": hit.rrf_score,
+        "relevance": hit.relevance,
     }
 
 

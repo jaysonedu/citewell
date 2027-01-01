@@ -21,6 +21,7 @@ from citewell.catalog_export import export_catalog
 from citewell.citation_style import load_citation_style, save_citation_style
 from citewell.citations import copy_citation_text, copy_citations_text, format_citations
 from citewell.collections import intersect_doc_ids, resolve_collection_filter
+from citewell.cutoff import DEFAULT_CUTOFF
 from citewell.embeddings import (
     HASH_ENCODER_NAME,
     encoders_aligned,
@@ -31,6 +32,8 @@ from citewell.evaluate import (
     AbstainRow,
     MetricRow,
     build_eval_report,
+    evaluate_cutoff,
+    format_cutoff_table,
     format_eval_table,
     load_questions,
     write_eval_report,
@@ -79,6 +82,21 @@ def _add_shared(parser: argparse.ArgumentParser) -> None:
         default="auto",
         help="auto uses MiniLM when installed, otherwise the hashing embedder",
     )
+
+
+def _add_answer_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--cutoff",
+        type=float,
+        nargs="?",
+        const=DEFAULT_CUTOFF,
+        default=0.0,
+        help=f"Drop passages below this share of the best score (default {DEFAULT_CUTOFF})",
+    )
+
+
+def _answer_options(args: argparse.Namespace) -> dict[str, object]:
+    return {"cutoff": args.cutoff}
 
 
 def _resolve(name: str):
@@ -141,6 +159,7 @@ def format_retrieval_debug(
             f"bm25=#{_format_rank(hit.bm25_rank)} ({_format_score(hit.bm25_score)})  "
             f"dense=#{_format_rank(hit.dense_rank)} ({_format_score(hit.dense_score)})  "
             f"rrf={_format_score(hit.rrf_score)}"
+            + ("" if hit.relevance is None else f"  relevance={hit.relevance:.3f}")
         )
     return "\n".join(lines)
 
@@ -162,6 +181,7 @@ def cmd_ask(args: argparse.Namespace) -> int:
         rerank=args.rerank,
         max_per_doc=args.max_per_doc,
         allowed_doc_ids=allowed_doc_ids,
+        **_answer_options(args),
     )
     if selected_tag:
         print(f"tag: {selected_tag}")
@@ -208,6 +228,10 @@ def cmd_ask(args: argparse.Namespace) -> int:
             max_per_doc=result.max_per_doc,
         )
     )
+    if result.cutoff > 0.0 and not result.abstained:
+        print(f"cutoff: {result.cutoff:.2f}  dropped: {len(result.dropped)}")
+        for hit in result.dropped:
+            print(f"- {hit.chunk.chunk_id}  relevance={hit.relevance:.3f}")
     return 0
 
 
@@ -238,6 +262,7 @@ def cmd_bibliography(args: argparse.Namespace) -> int:
         rerank=args.rerank,
         max_per_doc=args.max_per_doc,
         allowed_doc_ids=allowed_doc_ids,
+        **_answer_options(args),
     )
     payload = result.to_dict()
     payload["question"] = args.question
@@ -270,6 +295,14 @@ def cmd_eval(args: argparse.Namespace) -> int:
             faithfulness=float(report["faithfulness"]),
         )
     )
+    if args.cutoff > 0.0:
+        rows = [
+            evaluate_cutoff(index, embedder, questions, cutoff=value, k=args.k, rerank=args.rerank)
+            for value in (0.0, args.cutoff)
+        ]
+        report["cutoff"] = rows
+        print()
+        print(format_cutoff_table(rows))
     if args.json:
         write_eval_report(report, args.json)
         print(f"wrote {args.json}")
@@ -489,6 +522,7 @@ def cmd_copy(args: argparse.Namespace) -> int:
         rerank=args.rerank,
         max_per_doc=args.max_per_doc,
         allowed_doc_ids=allowed_doc_ids,
+        **_answer_options(args),
     )
     citations = result.citations
     style = args.style or str(load_citation_style(args.citation_style)["style"])
@@ -563,6 +597,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         rerank=args.rerank,
         max_per_doc=args.max_per_doc,
         allowed_doc_ids=allowed_doc_ids,
+        **_answer_options(args),
     )
     payload = result.to_dict()
     payload["question"] = args.question
@@ -819,6 +854,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--k", type=int, default=4)
     ask.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
     ask.add_argument("--rerank", action="store_true")
+    _add_answer_options(ask)
     ask.add_argument("--max-per-doc", type=int, default=2)
     ask.add_argument("--corpus", type=Path, default=default_corpus_dir())
     ask.add_argument("--tag")
@@ -832,6 +868,7 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--questions", type=Path, default=default_eval_path())
     ev.add_argument("--k", type=int, default=5)
     ev.add_argument("--rerank", action="store_true")
+    _add_answer_options(ev)
     ev.add_argument("--json", type=Path, help="Write per-question traces and split metrics")
     ev.set_defaults(func=cmd_eval)
 
@@ -849,6 +886,7 @@ def build_parser() -> argparse.ArgumentParser:
     bibliography.add_argument("--k", type=int, default=4)
     bibliography.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
     bibliography.add_argument("--rerank", action="store_true")
+    _add_answer_options(bibliography)
     bibliography.add_argument("--max-per-doc", type=int, default=2)
     bibliography.add_argument("--corpus", type=Path, default=default_corpus_dir())
     bibliography.add_argument("--tag")
@@ -863,6 +901,7 @@ def build_parser() -> argparse.ArgumentParser:
     copy.add_argument("--k", type=int, default=4)
     copy.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
     copy.add_argument("--rerank", action="store_true")
+    _add_answer_options(copy)
     copy.add_argument("--max-per-doc", type=int, default=2)
     copy.add_argument("--corpus", type=Path, default=default_corpus_dir())
     copy.add_argument("--tag")
@@ -901,6 +940,7 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--k", type=int, default=4)
     export.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
     export.add_argument("--rerank", action="store_true")
+    _add_answer_options(export)
     export.add_argument("--max-per-doc", type=int, default=2)
     export.add_argument("--corpus", type=Path, default=default_corpus_dir())
     export.add_argument("--tag")

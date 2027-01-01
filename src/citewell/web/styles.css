@@ -701,3 +701,14 @@ button:disabled {
     overflow-x: auto;
   }
 }
+
+.cutoff-summary {
+  margin-top: 12px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.cutoff-summary ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
